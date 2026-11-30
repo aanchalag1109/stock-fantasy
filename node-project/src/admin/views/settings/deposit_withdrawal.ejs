@@ -56,6 +56,17 @@
                                             <% } %>
                                         </div>
 
+                                        <%# NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): deposits on / off per currency %>
+                                        <% const depositKey = col.currency.toLowerCase() + '_deposit_status'; %>
+                                        <h6 class="text-muted text-uppercase small mt-2"><%= col.currency %> deposits</h6>
+                                        <label for="<%= depositKey %>" class="form-label small mb-1">Allow users to deposit in <%= col.currency %> (<%= col.gateway %>)</label>
+                                        <select name="<%= depositKey %>" id="<%= depositKey %>" class="form-select form-select-sm" style="max-width:200px">
+                                            <option value="enabled" <%= val(depositKey) !== 'disabled' ? 'selected' : '' %>>Enabled</option>
+                                            <option value="disabled" <%= val(depositKey) === 'disabled' ? 'selected' : '' %>>Disabled</option>
+                                        </select>
+                                        <div class="invalid-feedback" data-error-for="<%= depositKey %>"></div>
+                                        <div class="form-text mb-3">Disabled stops new <%= col.currency %> deposits at once and tells the app <%= col.currency %> is unavailable. Payments already started at <%= col.gateway %> are still credited when the gateway confirms them.</div>
+
                                         <h6 class="text-muted text-uppercase small mt-2">Limits (<%= col.unit %>)</h6>
                                         <% if (!col.required) { %><p class="small text-muted mb-2">Leave all four empty to use the server defaults for deposits (<%= usdtDefaults.min %>–<%= usdtDefaults.max %> USDT) and keep USDT withdrawals off.</p><% } %>
                                         <div class="row g-2">

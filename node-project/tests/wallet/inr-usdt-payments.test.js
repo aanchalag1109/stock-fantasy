@@ -478,6 +478,86 @@ describe('INR / USDT withdrawals on / off', () => {
   });
 });
 
+// NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): INR / USDT deposits on / off from admin
+describe('INR / USDT deposits on / off', () => {
+  beforeEach(reset);
+  const option = async (currency) => (await request(app).get('/api/v1/payments/options')).body.currencies.find((c) => c.currency === currency);
+  const quote = (currency) => request(app).post('/api/v1/deposit/quote').send({ currency, amount: currency === 'INR' ? '500' : '10' });
+
+  test('never saved = enabled', async () => {
+    assert.deepEqual([(await option('INR')).deposit_enabled, (await option('USDT')).deposit_enabled], [true, true]);
+    assert.equal((await quote('INR')).status, 200);
+    assert.equal((await quote('USDT')).status, 200);
+  });
+
+  test('INR disabled: quote, LG Pay order and the older deposit routes refused; nothing created or credited', async () => {
+    db.settings.inr_deposit_status = 'disabled';
+    const calls = [
+      () => quote('INR'),
+      () => createInr({ amount: '500' }),
+      () => request(app).post('/api/v1/deposit-amount').send({ user_id: '41', wallet_balance: '500' }),
+      () => request(app).post('/api/v1/wallet/deposit').send({ user_id: String(ids.user), amount: '500' }),
+    ];
+    for (const call of calls) {
+      const res = await call();
+      assert.deepEqual([res.status, res.body.message, res.body.deposit_disabled], [403, 'INR deposits are not available right now.', true]);
+    }
+    const data = encodeURIComponent(Buffer.from(JSON.stringify({ user_id: String(ids.user), amount: 300, timestamp: Date.now() })).toString('base64'));
+    assert.equal((await request(app).get(`/api/v1/payment/create-order?data=${data}`)).status, 403, 'legacy create-order link');
+    assert.deepEqual([user().deposit_balance, db.Payment.length, db.Transaction.length, lgpay.created.length], [0, 0, 0, 0]);
+    const inr = await option('INR');
+    assert.deepEqual([inr.deposit_enabled, inr.withdrawal_enabled], [false, true], 'withdrawals unaffected');
+    assert.equal((await option('USDT')).deposit_enabled, true);
+    assert.equal((await quote('USDT')).status, 200);
+    const both = (await request(app).post('/api/v1/deposit/quotes').send({ probcoins: '1000' })).body.quotes;
+    assert.deepEqual([both.INR.available, both.USDT.available], [false, true]);
+    db.settings.inr_deposit_status = 'enabled';
+    assert.equal((await createInr({ amount: '500' })).status, 200, 'switching it on applies to the next request');
+  });
+
+  test('USDT disabled: quote and PayRam deposit refused; INR unaffected', async () => {
+    db.settings.usdt_deposit_status = 'disabled';
+    const res = await quote('USDT');
+    assert.deepEqual([res.status, res.body.message, res.body.deposit_disabled], [403, 'USDT deposits are not available right now.', true]);
+    const payram = await require('../../src/services/payram/payram-deposit.service').createDeposit({ user: user(), amount: '10' });
+    assert.deepEqual([payram.ok, payram.status, payram.deposit_disabled], [false, 403, true]);
+    assert.equal((await option('USDT')).deposit_enabled, false);
+    assert.equal((await option('INR')).deposit_enabled, true);
+    assert.equal((await createInr({ amount: '500' })).status, 200);
+  });
+
+  test('a payment started before it was disabled is still credited when LG Pay confirms it', async () => {
+    await createInr({ amount: '500' });
+    db.settings.inr_deposit_status = 'disabled';
+    await callback(signed({ order_sn: db.Payment[0].order_id, status: '1', money: '50000' }));
+    assert.equal(user().deposit_balance, 5000);
+  });
+
+  test('if the switch cannot be read, no deposit is started', async () => {
+    const real = Setting.find;
+    Setting.find = () => ({ lean: async () => { throw new Error('db down'); } });
+    try { for (const c of ['INR', 'USDT']) assert.equal((await quote(c)).status, 503); } finally { Setting.find = real; }
+    assert.equal(lgpay.created.length, 0);
+  });
+
+  test('saving: validated; a save without the switch leaves it alone; the page shows both switches', async () => {
+    const base = { min_deposit_amount: '100', max_deposit_amount: '50000', min_withdrawal_amount: '100', max_withdrawal_amount: '20000' };
+    assert.equal(settingsService.validate({ ...base, usdt_deposit_status: 'Disabled' }).values.usdt_deposit_status, 'disabled');
+    assert.match(settingsService.validate({ ...base, inr_deposit_status: 'maybe' }).errors.inr_deposit_status, /INR deposits must be enabled or disabled/);
+    await settingsService.saveLimits(settingsService.validate({ ...base, usdt_deposit_status: 'disabled' }).values);
+    await settingsService.saveLimits(settingsService.validate(base).values);
+    const limits = await settingsService.getLimits();
+    assert.deepEqual([limits.inr_deposit_status, limits.usdt_deposit_status], ['enabled', 'disabled']);
+    const html = await require('ejs').renderFile(require('path').join(__dirname, '../../src/admin/views/settings/deposit_withdrawal.ejs'), {
+      limits, rates: {}, networks: ['TRC20'], maxChargePercent: 50, usdtDefaults: { min: 1, max: 2 }, maxAllowed: 100,
+    });
+    assert.match(html, /id="inr_deposit_status"/);
+    assert.match(html, /id="usdt_deposit_status"/);
+    assert.match(html, /"usdt_deposit_status"/, 'sent by the page script');
+    assert.equal(html.match(/<option value="disabled" selected>/g).length, 1, 'only USDT deposits are off');
+  });
+});
+
 describe('Deposit & Withdrawal Settings validation', () => {
   test('USDT limits are all-or-nothing; charges validated; INR still required', () => {
     const base = { min_deposit_amount: '100', max_deposit_amount: '50000', min_withdrawal_amount: '100', max_withdrawal_amount: '20000' };

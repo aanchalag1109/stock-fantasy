@@ -13,7 +13,7 @@ const logger = require('../config/logger');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: ProbCoin labels on transactions
 const { transactionLabels } = require('../helpers/mobile-compat');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: admin-configured deposit/withdrawal limits
-const { checkTransactionAmount, limitErrorBody } = require('../services/deposit-withdrawal-settings.service');
+const { checkTransactionAmount, limitErrorBody, isDepositAllowed } = require('../services/deposit-withdrawal-settings.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Automated Notifications
 const { notify } = require('../services/notifications/notification.service');
 const withdrawals = require('../services/payments/withdrawal.service'); // NEW IMPLEMENTATION — NODE.JS PROJECT
@@ -112,6 +112,12 @@ const getUserTransactions = async (req, res) => {
  * Manual admin deposit.
  */
 const depositAmount = async (req, res) => {
+  // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): admin INR deposit switch
+  let depositAllowed;
+  try { depositAllowed = await isDepositAllowed('INR'); } catch (err) {
+    return res.status(503).json({ success: false, error: 'Deposits are temporarily unavailable. Please try again later.', message: 'Deposits are temporarily unavailable. Please try again later.' });
+  }
+  if (!depositAllowed) return res.status(403).json({ success: false, error: 'INR deposits are not available right now.', message: 'INR deposits are not available right now.', deposit_disabled: true });
   // NEW IMPLEMENTATION — NODE.JS PROJECT: enforce deposit limits before any write.
   const check = await checkTransactionAmount('deposit', req.body.wallet_balance || req.body.amount);
   if (!check.ok) return res.status(check.status).json(limitErrorBody(check));

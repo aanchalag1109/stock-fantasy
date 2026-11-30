@@ -95,6 +95,15 @@ async function rateFor(currency) {
 async function depositQuote({ currency: rawCurrency, amount, probcoins } = {}) {
   const currency = normalizeCurrency(rawCurrency);
   if (!currency) return fail(400, 'Choose a deposit currency: INR or USDT.');
+  // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): admin on/off switch. Every deposit (LG Pay INR,
+  // PayRam USDT) starts with this quote, so no payment can be started while it is off.
+  let allowed;
+  try {
+    allowed = await settings.isDepositAllowed(currency);
+  } catch (err) {
+    return fail(503, `${currency} deposits are temporarily unavailable. Please try again later.`);
+  }
+  if (!allowed) return fail(403, `${currency} deposits are not available right now.`, { deposit_disabled: true });
   const rate = await rateFor(currency);
   if (!rate) return fail(503, `${currency} deposits are not available right now (conversion rate not configured).`);
   const R = toMicro(rate);
@@ -203,11 +212,12 @@ async function paymentOptions() {
   const network = await settings.getWithdrawalNetwork();
   return Promise.all(settings.CURRENCIES.map(async (currency) => {
     const rate = rates[RATE_KEY[currency]] || null;
-    const [deposit, withdrawal, charge, withdrawalAllowed] = await Promise.all([
+    const [deposit, withdrawal, charge, withdrawalAllowed, depositAllowed] = await Promise.all([
       settings.limitsFor('deposit', currency, { fallback: depositFallback(currency) }),
       settings.limitsFor('withdrawal', currency),
       settings.getCharges(currency),
       settings.isWithdrawalAllowed(currency),
+      settings.isDepositAllowed(currency), // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback)
     ]);
     const gatewayReady = currency === 'USDT' ? require('../payram/payram.client').isConfigured() : true;
     // NEW IMPLEMENTATION — NODE.JS PROJECT: the same limits in ProbCoins, ready to show in the app
@@ -217,7 +227,7 @@ async function paymentOptions() {
       currency,
       gateway: GATEWAY[currency],
       rate,
-      deposit_enabled: Boolean(rate && deposit && gatewayReady),
+      deposit_enabled: Boolean(rate && deposit && gatewayReady && depositAllowed),
       withdrawal_enabled: Boolean(rate && withdrawal && withdrawalAllowed),
       min_deposit: deposit ? deposit.min : null,
       max_deposit: deposit ? deposit.max : null,

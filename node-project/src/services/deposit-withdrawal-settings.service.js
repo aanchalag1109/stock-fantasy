@@ -21,6 +21,8 @@
  *   - USDT withdrawal network (what users must send their USDT address for).
  *   - INR and USDT withdrawals on / off, separately. Never saved = on. Off stops new requests; the limits are kept, and
  *     requests already made can still be accepted or rejected.
+ *   - INR and USDT deposits on / off, separately (same rules). Off stops new deposits and quotes; payments already
+ *     started at the gateway are still credited when the gateway confirms them.
  */
 
 const Setting = require('../models/setting.model');
@@ -40,6 +42,8 @@ const CHARGE_KEYS = {
 const WITHDRAWAL_NETWORK_KEY = 'usdt_withdrawal_network';
 const WITHDRAWAL_NETWORKS = ['TRC20', 'BEP20', 'ERC20'];
 const WITHDRAWAL_SWITCH_KEYS = { INR: 'inr_withdrawal_status', USDT: 'usdt_withdrawal_status' };
+// NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): deposits on / off per currency. Never saved = on.
+const DEPOSIT_SWITCH_KEYS = { INR: 'inr_deposit_status', USDT: 'usdt_deposit_status' };
 // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): approved KYC needed to withdraw. Never saved = needed.
 const WITHDRAWAL_KYC_KEY = 'withdrawal_kyc_status';
 const SWITCH_VALUES = ['enabled', 'disabled'];
@@ -76,6 +80,8 @@ const DEFAULTS = {
   usdt_withdrawal_network: 'TRC20',
   inr_withdrawal_status: 'enabled',
   usdt_withdrawal_status: 'enabled',
+  inr_deposit_status: 'enabled',
+  usdt_deposit_status: 'enabled',
   withdrawal_kyc_status: 'enabled',
 };
 
@@ -158,11 +164,12 @@ function validate(input = {}) {
 
   // Not sent → left as it is, so a save that does not know the switch can never turn it back on.
   CURRENCIES.forEach((currency) => {
-    const key = WITHDRAWAL_SWITCH_KEYS[currency];
-    const state = text(key).toLowerCase();
-    if (state === '') return;
-    if (!SWITCH_VALUES.includes(state)) errors[key] = `${currency} withdrawals must be enabled or disabled.`;
-    else values[key] = state;
+    [[WITHDRAWAL_SWITCH_KEYS[currency], 'withdrawals'], [DEPOSIT_SWITCH_KEYS[currency], 'deposits']].forEach(([key, what]) => {
+      const state = text(key).toLowerCase();
+      if (state === '') return;
+      if (!SWITCH_VALUES.includes(state)) errors[key] = `${currency} ${what} must be enabled or disabled.`;
+      else values[key] = state;
+    });
   });
   const kycState = text(WITHDRAWAL_KYC_KEY).toLowerCase();
   if (kycState !== '') {
@@ -199,6 +206,14 @@ async function getCharges(currency) {
 /** False when the admin switched this currency's withdrawals off. Throws when it cannot be read. */
 async function isWithdrawalAllowed(currency) {
   const key = WITHDRAWAL_SWITCH_KEYS[currency];
+  if (!key) return false;
+  const stored = await readRows([key]);
+  return stored[key] !== 'disabled';
+}
+
+/** False when the admin switched this currency's deposits off. Throws when it cannot be read. */
+async function isDepositAllowed(currency) {
+  const key = DEPOSIT_SWITCH_KEYS[currency];
   if (!key) return false;
   const stored = await readRows([key]);
   return stored[key] !== 'disabled';
@@ -331,6 +346,7 @@ function limitErrorBody(check) {
 
 module.exports = {
   KEYS, DEFAULTS, MAX_ALLOWED_AMOUNT, MAX_CHARGE_PERCENT, CURRENCIES, UNIT, LIMIT_KEYS, CHARGE_KEYS,
-  WITHDRAWAL_NETWORK_KEY, WITHDRAWAL_NETWORKS, getLimits, validate, saveLimits, getCharges, getWithdrawalNetwork, isWithdrawalAllowed, isKycRequired,
+  WITHDRAWAL_NETWORK_KEY, WITHDRAWAL_NETWORKS, getLimits, validate, saveLimits, getCharges, getWithdrawalNetwork, isWithdrawalAllowed, isDepositAllowed, isKycRequired,
+  DEPOSIT_SWITCH_KEYS,
   checkTransactionAmount, limitErrorBody, limitsFor,
 };
