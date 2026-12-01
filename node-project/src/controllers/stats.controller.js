@@ -53,14 +53,15 @@ const getLeaderboard = async (req, res) => {
     const entries = await ContestEntry.find({ contest_id })
       .sort({ total_score: -1 })
       .limit(parseInt(limit))
-      .populate({ path: 'user_id', model: 'User', select: 'name profile_image' })
+      .populate({ path: 'user_id', model: 'User', select: 'name username profile_image' })
       .populate({ path: 'basket_id', model: 'SavedBasket', select: 'serial_no' })
       .lean();
 
     const leaderboard = entries.map((e, idx) => ({
       rank: idx + 1,
       user_id: e.user_id?._id || e.user_id,
-      user_name: e.user_id?.name || 'Unknown',
+      username: e.user_id?.username || null,
+      user_name: e.user_id?.username || e.user_id?.name || 'Unknown',
       profile_image: absoluteUrl(e.user_id?.profile_image), // NEW IMPLEMENTATION — NODE.JS PROJECT: full URL (was a relative path)
       basket_serial: e.basket_id?.serial_no || null,
       total_score: e.total_score || 0,

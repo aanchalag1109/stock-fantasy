@@ -17,6 +17,7 @@ const paymentDetailsSchema = new mongoose.Schema({
 const userSchema = new mongoose.Schema({
   old_id: { type: Number, index: true },
   name: { type: String, trim: true, default: 'User' },
+  username: { type: String, trim: true, lowercase: true, index: { unique: true, sparse: true } },
   email: { type: String, trim: true, lowercase: true, index: { unique: true, sparse: true } },
   mobile: { type: String, trim: true, index: { unique: true, sparse: true } },
   password: { type: String, default: null },

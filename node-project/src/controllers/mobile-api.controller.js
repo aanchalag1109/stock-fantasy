@@ -20,6 +20,7 @@ const {
 } = require('../helpers/mobile-compat');
 // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
 const otpService = require('../services/otp.service');
+const msg91Service = require('../services/msg91.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: admin-configured deposit/withdrawal limits
 const { checkTransactionAmount, limitErrorBody, isDepositAllowed } = require('../services/deposit-withdrawal-settings.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Automated Notifications
@@ -37,6 +38,7 @@ const withdrawals = require('../services/payments/withdrawal.service'); // NEW I
 const payoutDetails = require('../services/payments/payout-details.service'); // NEW IMPLEMENTATION — NODE.JS PROJECT
 const depositWithdrawalSettings = require('../services/deposit-withdrawal-settings.service');
 const passwordAuth = require('../services/password-auth.service'); // NEW IMPLEMENTATION — NODE.JS PROJECT: OTP or password login
+const usernameService = require('../services/username.service'); // NEW IMPLEMENTATION — NODE.JS PROJECT: usernames & public profiles
 
 /** 422 with the basket-limit errors (message = first one, errors = all), or null when the basket is fine. */
 function basketLimitError(res, session, assets) {
@@ -49,6 +51,7 @@ function authUser(user) {
   return {
     id: publicId(user),
     name: user.name,
+    username: user.username || null,
     email: user.email,
     mobile: user.mobile,
     wallet_balance: walletOf(user),
@@ -70,15 +73,28 @@ async function findUserByMobile(mobile) {
 const login = async (req, res) => {
   try {
     const mobile = String(req.body.mobile || '').trim();
-    if (mobile.length < 10 || mobile.length > 15) {
-      return res.status(500).json({ success: false, message: 'Login failed' });
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const accessToken = msg91Service.extractAccessToken(req.body);
+
+    let user = null;
+    if (accessToken && email && !mobile) {
+      user = await User.findOne({ email });
+    } else {
+      if (mobile.length < 10 || mobile.length > 15) {
+        return res.status(500).json({ success: false, message: 'Login failed' });
+      }
+      user = await User.findOne({ mobile }) || (accessToken ? await findUserByMobile(mobile) : null);
     }
-    const user = await User.findOne({ mobile });
     if (!user) return res.status(404).json({ success: false, message: 'User not found. Please register first.' });
-    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
-    // PHP trusted the client's OTP check; the OTP from POST /send-otp is now verified here.
-    const otpResult = await otpService.verifyOtp(mobile, 'login', req.body.otp);
-    if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
+
+    const verification = await msg91Service.verifyOtpOrMsg91({
+      mobile: user.mobile,
+      email: user.email,
+      purpose: 'login',
+      otp: req.body.otp,
+      accessToken,
+    });
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
     // NEW IMPLEMENTATION — NODE.JS PROJECT: one device token per user
     const fcmToken = deviceTokens.parseToken(req.body.fcm_token);
     if (fcmToken) await deviceTokens.assignToken(user, fcmToken);
@@ -103,8 +119,9 @@ const register = async (req, res) => {
     if (mobile.length < 10 || mobile.length > 15) errors.mobile = ['The mobile field is required.'];
     if (!name || name.length > 255) errors.name = ['The name field is required.'];
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = ['The email field must be a valid email.'];
-    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP + mandatory password on Signup.
-    if (!/^\d{6}$/.test(String(req.body.otp || '').trim())) errors.otp = ['The otp field must be a 6-digit code.'];
+    const accessToken = msg91Service.extractAccessToken(req.body);
+    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP (or MSG91 widget token) + mandatory password on Signup.
+    if (!accessToken && !/^\d{6}$/.test(String(req.body.otp || '').trim())) errors.otp = ['The otp field must be a 6-digit code.'];
     const rawPassword = typeof req.body.password === 'string' ? req.body.password : '';
     if (!rawPassword) {
       errors.password = ['The password field is required.'];
@@ -127,16 +144,27 @@ const register = async (req, res) => {
         errors: { email: ['The email has already been taken.'] },
       });
     }
-    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
+    const usernameRes = await usernameService.resolveForSignup(User, req.body.username, name);
+    if (!usernameRes.ok) {
+      return res.status(usernameRes.status).json({ success: false, message: usernameRes.message, errors: usernameRes.errors });
+    }
     // Verified after the field/duplicate checks so a rejected form does not use up the OTP.
-    const otpResult = await otpService.verifyOtp(mobile, 'signup', req.body.otp);
-    if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
+    const verification = await msg91Service.verifyOtpOrMsg91({
+      mobile,
+      email,
+      purpose: 'signup',
+      otp: req.body.otp,
+      accessToken,
+    });
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
     const user = await User.create({
       name,
+      username: usernameRes.username,
       email,
       mobile,
       password: await passwordAuth.hashPassword(rawPassword),
       password_set_at: new Date(),
+      email_verified_at: verification.channel === 'email' ? new Date() : null,
       deposit_balance: 0,
       winnings_balance: 0,
     });
@@ -198,14 +226,29 @@ const passwordLogin = async (req, res) => {
 const setPassword = async (req, res) => {
   try {
     const mobile = String(req.body.mobile || '').trim();
-    if (mobile.length < 10 || mobile.length > 15) return res.status(400).json({ success: false, message: 'Please enter a valid mobile number.' });
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const accessToken = msg91Service.extractAccessToken(req.body);
+    if (!accessToken && (mobile.length < 10 || mobile.length > 15)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid mobile number.' });
+    }
+    if (accessToken && !email && (mobile.length < 10 || mobile.length > 15)) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid mobile number or email.' });
+    }
     const problem = passwordAuth.validatePassword(req.body.password, req.body.password_confirmation);
     if (problem) return res.status(422).json({ success: false, message: problem, errors: { password: [problem] } });
-    const user = await User.findOne({ mobile }); // same exact match as send-otp, which issued the OTP
+    const user = (accessToken && email && !mobile)
+      ? await User.findOne({ email })
+      : (await User.findOne({ mobile }) || (accessToken ? await findUserByMobile(mobile) : null));
     if (!user) return res.status(404).json({ success: false, message: 'User not found. Please register first.' });
     // Checked after the password rules so a rejected password does not use up the OTP.
-    const otpResult = await otpService.verifyOtp(mobile, 'password', req.body.otp);
-    if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
+    const verification = await msg91Service.verifyOtpOrMsg91({
+      mobile: user.mobile,
+      email: user.email,
+      purpose: 'password',
+      otp: req.body.otp,
+      accessToken,
+    });
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
     await passwordAuth.setPassword(user._id, req.body.password);
     return loginSuccess(res, user, req.body.fcm_token, { message: 'Password saved. You can now login with your password.' });
   } catch (err) {
@@ -292,10 +335,19 @@ const changeEmail = async (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) return res.status(422).json({ success: false, message: 'Please enter a valid email address.' });
     if (email === String(user.email || '').toLowerCase()) return res.status(422).json({ success: false, message: 'This is already your email.' });
     if (await User.findOne({ email, _id: { $ne: user._id } })) return res.status(409).json({ success: false, message: 'This email is already used by another account.' });
-    const otpResult = await otpService.verifyOtp(user.mobile, 'change_email', req.body.otp);
-    if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
-    await User.updateOne({ _id: user._id }, { $set: { email, email_verified_at: null } });
+    const accessToken = msg91Service.extractAccessToken(req.body);
+    const verification = await msg91Service.verifyOtpOrMsg91({
+      mobile: user.mobile,
+      email,
+      purpose: 'change_email',
+      otp: req.body.otp,
+      accessToken,
+    });
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
+    const verifiedAt = verification.channel === 'email' ? new Date() : null;
+    await User.updateOne({ _id: user._id }, { $set: { email, email_verified_at: verifiedAt } });
     user.email = email;
+    user.email_verified_at = verifiedAt;
     return res.json({ success: true, message: 'Email updated successfully', user: { ...authUser(user), profile_image: absoluteUrl(user.profile_image) } });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Could not change the email. Please try again.' });
@@ -317,13 +369,16 @@ const changeMobile = async (req, res) => {
     if (mobile.length < 10 || mobile.length > 15) return res.status(422).json({ success: false, message: 'Please enter a valid mobile number.' });
     if (last10(mobile) === last10(user.mobile)) return res.status(422).json({ success: false, message: 'This is already your mobile number.' });
     if (await User.findOne({ mobile, _id: { $ne: user._id } })) return res.status(409).json({ success: false, message: 'This mobile number is already used by another account.' });
+    const tokenCurrent = msg91Service.extractAccessToken(req.body, 'access_token_current');
+    const tokenNew = msg91Service.extractAccessToken(req.body, 'access_token_new');
     // Both checked before either OTP is used up, so one wrong code doesn't waste the other.
-    if (!/^\d{6}$/.test(String(req.body.otp_current || '').trim()) || !/^\d{6}$/.test(String(req.body.otp_new || '').trim())) {
+    if ((!tokenCurrent && !/^\d{6}$/.test(String(req.body.otp_current || '').trim()))
+        || (!tokenNew && !/^\d{6}$/.test(String(req.body.otp_new || '').trim()))) {
       return res.status(400).json({ success: false, message: 'Enter both OTPs: the one sent to your current number and the one sent to the new number.' });
     }
-    const current = await otpService.verifyOtp(user.mobile, 'change_mobile', req.body.otp_current);
+    const current = await msg91Service.verifyOtpOrMsg91({ mobile: user.mobile, purpose: 'change_mobile', otp: req.body.otp_current, accessToken: tokenCurrent });
     if (!current.ok) return otpService.sendVerifyError(res, { ...current, message: `Current number: ${current.message}` });
-    const fresh = await otpService.verifyOtp(mobile, 'new_mobile', req.body.otp_new);
+    const fresh = await msg91Service.verifyOtpOrMsg91({ mobile, purpose: 'new_mobile', otp: req.body.otp_new, accessToken: tokenNew });
     if (!fresh.ok) return otpService.sendVerifyError(res, { ...fresh, message: `New number: ${fresh.message}` });
     await User.updateOne({ _id: user._id }, { $set: { mobile } });
     user.mobile = mobile;
@@ -368,7 +423,12 @@ const updateProfile = async (req, res) => {
           : 'To change your email, verify with OTP sent to your registered mobile (Change email).',
       });
     }
+    const usernameRes = await usernameService.resolveForUpdate(User, user, req.body.username);
+    if (!usernameRes.ok) {
+      return res.status(usernameRes.status).json({ success: false, message: usernameRes.message, errors: usernameRes.errors });
+    }
     user.name = req.body.name;
+    if (usernameRes.changed) user.username = usernameRes.username;
     if (newPasswordHash) {
       user.password = newPasswordHash;
       user.password_set_at = new Date();
@@ -876,7 +936,8 @@ const getContest = async (req, res) => {
       const person = userMap.get(String(entry.user_id));
       return {
         user_id: person ? publicId(person) : entry.user_id,
-        user_name: person ? person.name : 'Unknown User',
+        username: person ? (person.username || null) : null,
+        user_name: person ? (person.username || person.name) : 'Unknown User',
         profile_image: person ? absoluteUrl(person.profile_image) : null, // NEW IMPLEMENTATION — NODE.JS PROJECT: leaderboard photo
         basket_id: basket.old_id != null ? basket.old_id : entry.basket_id,
         serial_no: basket.serial_no || null,
@@ -1689,6 +1750,60 @@ const getAnnouncements = async (req, res) => {
   });
 };
 
+// NEW IMPLEMENTATION — NODE.JS PROJECT: username availability & bad-word check
+const checkUsername = async (req, res) => {
+  try {
+    const raw = req.query.username || req.body.username;
+    const username = usernameService.normalizeUsername(raw);
+    const problem = usernameService.validateUsername(username);
+    if (problem) {
+      return res.status(400).json({ success: false, available: false, message: problem, errors: { username: [problem] } });
+    }
+    const excludeId = req.query.user_id || req.body.user_id;
+    let excludeObjectId = null;
+    if (excludeId) {
+      const current = await findByPublicId(User, excludeId);
+      if (current) excludeObjectId = current._id;
+    }
+    const taken = await usernameService.isUsernameTaken(User, username, excludeObjectId);
+    if (taken) {
+      return res.status(409).json({ success: false, available: false, message: 'This username is already taken.' });
+    }
+    return res.json({ success: true, available: true, username, message: 'Username is available.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to check username' });
+  }
+};
+
+// NEW IMPLEMENTATION — NODE.JS PROJECT: safe public profile (no mobile, email, wallet, or KYC)
+const getPublicProfile = async (req, res) => {
+  try {
+    const identifier = String(req.params.identifier || req.query.username || req.query.user_id || '').trim();
+    if (!identifier) {
+      return res.status(400).json({ success: false, message: 'Username or user ID is required.' });
+    }
+    const normalized = usernameService.normalizeUsername(identifier);
+    let user = await User.findOne({ username: normalized }).lean();
+    if (!user) {
+      user = await findByPublicId(User, identifier);
+    }
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+    const userKeys = keysOf(user);
+    const [contestsJoined, contestsWon] = await Promise.all([
+      ContestEntry.countDocuments({ user_id: { $in: userKeys } }),
+      ContestEntry.countDocuments({ user_id: { $in: userKeys }, prize_amount: { $gt: 0 } }),
+    ]);
+    return res.json({
+      success: true,
+      profile: usernameService.buildPublicProfile(user, { contests_joined: contestsJoined, contests_won: contestsWon }),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch public profile' });
+  }
+};
+
 // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): session stock list with live prices and history
 const { sessionStats, stockHistory } = require('./session-stats.controller');
 
@@ -1696,7 +1811,7 @@ const { getLivePrices, getStockLivePrice, getCryptoLivePrice } = require('./live
 const { lgpayCallback } = require('./payment.controller');
 
 module.exports = {
-  login, register, passwordLogin, setPassword, checkUser, getSettings, getUserProfile, updateProfile, changeEmail, changeMobile,
+  login, register, passwordLogin, setPassword, checkUser, checkUsername, getPublicProfile, getSettings, getUserProfile, updateProfile, changeEmail, changeMobile,
   getPaymentDetails, updatePaymentDetails, banners, upcomingSessions, getSession,
   getUserSessions, getActiveSession, getSessionAssets, getSessionAssetsGrouped, getUserJoinedSessions,
   contestsBySession, myContestsBySession, getContest, getUserContests, bulkJoinContest,

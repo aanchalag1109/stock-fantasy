@@ -151,7 +151,7 @@ const getContest = async (req, res) => {
     // Get all entries
     const entries = await ContestEntry.find({ contest_id: { $in: contestKeys } })
       .populate({ path: 'basket_id', model: 'SavedBasket', select: 'assets multipliers serial_no' })
-      .populate({ path: 'user_id', model: 'User', select: 'name profile_image' })
+      .populate({ path: 'user_id', model: 'User', select: 'name username profile_image' })
       .lean();
 
     const participants = entries.map((entry) => {
@@ -163,7 +163,8 @@ const getContest = async (req, res) => {
 
       return {
         user_id: entry.user_id?._id || entry.user_id,
-        user_name: entry.user_id?.name || 'Unknown User',
+        username: entry.user_id?.username || null,
+        user_name: entry.user_id?.username || entry.user_id?.name || 'Unknown User',
         profile_image: absoluteUrl(entry.user_id?.profile_image), // NEW IMPLEMENTATION — NODE.JS PROJECT: leaderboard photo
         basket_id: basket._id,
         serial_no: basket.serial_no,

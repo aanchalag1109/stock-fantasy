@@ -50,6 +50,9 @@ router.post('/change-email', api.changeEmail);
 router.post('/change-mobile', api.changeMobile);
 router.get('/check-user', api.checkUser);
 router.post('/check-user', api.checkUser);
+router.get('/check-username', api.checkUsername);
+router.get('/public-profile/:identifier', api.getPublicProfile);
+router.get('/users/:identifier/public-profile', api.getPublicProfile);
 
 router.get('/banners', api.banners);
 router.get('/upcoming-sessions', api.upcomingSessions);

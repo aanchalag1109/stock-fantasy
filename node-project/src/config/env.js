@@ -92,5 +92,13 @@ module.exports = {
   },
 
   PRICE_CACHE_DURATION: parseInt(process.env.PRICE_CACHE_DURATION, 10) || 60,
-  PRICE_FETCH_TIMEOUT: parseInt(process.env.PRICE_FETCH_TIMEOUT, 10) || 10
+  PRICE_FETCH_TIMEOUT: parseInt(process.env.PRICE_FETCH_TIMEOUT, 10) || 10,
+
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: MSG91 OTP Widget (Indian SMS, International SMS, and Email/Gmail OTP)
+  MSG91: {
+    authKey: (process.env.MSG91_AUTH_KEY || '').trim(),
+    widgetId: (process.env.MSG91_WIDGET_ID || '').trim(),
+    verifyUrl: (process.env.MSG91_WIDGET_VERIFY_URL || 'https://control.msg91.com/api/v5/widget/verifyAccessToken').trim(),
+    timeoutMs: parseInt(process.env.MSG91_TIMEOUT_MS, 10) || 10000,
+  },
 };

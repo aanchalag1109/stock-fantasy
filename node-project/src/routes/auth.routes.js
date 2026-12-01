@@ -24,6 +24,8 @@ router.post('/login/password', require('../controllers/mobile-api.controller').p
 router.post('/set-password', require('../controllers/mobile-api.controller').setPassword);
 router.post('/register', ctrl.register);
 router.get('/check-user', ctrl.checkUser);
+router.get('/check-username', require('../controllers/mobile-api.controller').checkUsername);
+router.get('/public-profile/:identifier', require('../controllers/mobile-api.controller').getPublicProfile);
 router.get('/settings', ctrl.getSettings);
 router.get('/profile', ctrl.getUserProfile);
 router.post('/profile/update', upload.single('profile_image'), ctrl.updateProfile);

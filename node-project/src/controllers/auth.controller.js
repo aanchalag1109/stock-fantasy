@@ -9,7 +9,9 @@ const config = require('../config/env');
 const logger = require('../config/logger');
 // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
 const otpService = require('../services/otp.service');
+const msg91Service = require('../services/msg91.service');
 const passwordAuth = require('../services/password-auth.service');
+const usernameService = require('../services/username.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Automated Notifications — FCM device tokens
 const deviceTokens = require('../services/notifications/device-token.service');
 const { findByPublicId, absoluteUrl } = require('../helpers/mobile-compat');
@@ -28,6 +30,7 @@ function buildUserResponse(user, token = null) {
   const obj = {
     id: user._id,
     name: user.name || 'User',
+    username: user.username || null,
     email: user.email || '',
     mobile: user.mobile || '',
     profile_image: absoluteUrl(user.profile_image), // NEW IMPLEMENTATION — NODE.JS PROJECT: full URL (was a relative path)
@@ -52,20 +55,32 @@ function buildUserResponse(user, token = null) {
  */
 const login = async (req, res) => {
   try {
-    const { mobile } = req.body;
+    const mobile = String(req.body.mobile || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const accessToken = msg91Service.extractAccessToken(req.body);
     const fcm_token = deviceTokens.parseToken(req.body.fcm_token);
-    if (!mobile || String(mobile).trim().length < 10) {
-      return res.status(400).json({ success: false, message: 'Valid mobile number required' });
-    }
 
-    const user = await User.findOne({ mobile: String(mobile).trim() });
+    let user = null;
+    if (accessToken && email && !mobile) {
+      user = await User.findOne({ email });
+    } else {
+      if (!mobile || mobile.length < 10) {
+        return res.status(400).json({ success: false, message: 'Valid mobile number required' });
+      }
+      user = await User.findOne({ mobile });
+    }
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found. Please register first.' });
     }
 
-    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
-    const otpResult = await otpService.verifyOtp(String(mobile).trim(), 'login', req.body.otp);
-    if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
+    const verification = await msg91Service.verifyOtpOrMsg91({
+      mobile: user.mobile,
+      email: user.email,
+      purpose: 'login',
+      otp: req.body.otp,
+      accessToken,
+    });
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
 
     if (fcm_token) {
       // NEW IMPLEMENTATION — NODE.JS PROJECT: one device token per user
@@ -105,6 +120,8 @@ const register = async (req, res) => {
   try {
     const { mobile, name, email } = req.body;
     const trimmedMobile = String(mobile || '').trim();
+    const trimmedEmail = email ? String(email).toLowerCase().trim() : undefined;
+    const accessToken = msg91Service.extractAccessToken(req.body);
     const rawPassword = typeof req.body.password === 'string' ? req.body.password : '';
 
     if (!mobile || trimmedMobile.length < 10) {
@@ -113,7 +130,7 @@ const register = async (req, res) => {
     if (!name || !String(name).trim()) {
       return res.status(400).json({ success: false, message: 'Name is required' });
     }
-    if (!/^\d{6}$/.test(String(req.body.otp || '').trim())) {
+    if (!accessToken && !/^\d{6}$/.test(String(req.body.otp || '').trim())) {
       return res.status(400).json({ success: false, message: 'The otp field must be a 6-digit code.' });
     }
     if (!rawPassword) {
@@ -124,7 +141,7 @@ const register = async (req, res) => {
       return res.status(400).json({ success: false, message: passwordProblem });
     }
 
-    const existing = await User.findOne({ $or: [{ mobile: trimmedMobile }, ...(email ? [{ email: String(email).toLowerCase().trim() }] : [])] });
+    const existing = await User.findOne({ $or: [{ mobile: trimmedMobile }, ...(trimmedEmail ? [{ email: trimmedEmail }] : [])] });
     if (existing) {
       if (existing.mobile === trimmedMobile) {
         return res.status(409).json({ success: false, message: 'User with this mobile number already exists.' });
@@ -132,16 +149,29 @@ const register = async (req, res) => {
       return res.status(409).json({ success: false, message: 'Email already in use.' });
     }
 
+    const usernameRes = await usernameService.resolveForSignup(User, req.body.username, name);
+    if (!usernameRes.ok) {
+      return res.status(usernameRes.status).json({ success: false, message: usernameRes.message, errors: usernameRes.errors });
+    }
+
     // Verified after the field/duplicate checks so a rejected form does not use up the OTP.
-    const otpResult = await otpService.verifyOtp(trimmedMobile, 'signup', req.body.otp);
-    if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
+    const verification = await msg91Service.verifyOtpOrMsg91({
+      mobile: trimmedMobile,
+      email: trimmedEmail,
+      purpose: 'signup',
+      otp: req.body.otp,
+      accessToken,
+    });
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
 
     const user = await User.create({
       name: String(name).trim(),
-      email: email ? String(email).toLowerCase().trim() : undefined,
+      username: usernameRes.username,
+      email: trimmedEmail,
       mobile: trimmedMobile,
       password: await passwordAuth.hashPassword(rawPassword),
       password_set_at: new Date(),
+      email_verified_at: verification.channel === 'email' ? new Date() : null,
       deposit_balance: 0,
       winnings_balance: 0,
     });
@@ -261,6 +291,11 @@ const updateProfile = async (req, res) => {
     const { name, email, mobile, password, age, gender } = req.body;
 
     if (name) user.name = name.trim();
+    const usernameRes = await usernameService.resolveForUpdate(User, user, req.body.username);
+    if (!usernameRes.ok) {
+      return res.status(usernameRes.status).json({ success: false, message: usernameRes.message, errors: usernameRes.errors });
+    }
+    if (usernameRes.changed) user.username = usernameRes.username;
     // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): mobile / email change only with OTP
     // (POST /api/v1/change-mobile, /api/v1/change-email). Sending the current values is fine.
     const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
@@ -280,6 +315,7 @@ const updateProfile = async (req, res) => {
     // accounts without one set it with an OTP (POST /api/v1/set-password).
     if (password) {
       const passwordAuth = require('../services/password-auth.service');
+const usernameService = require('../services/username.service');
       if (!passwordAuth.hasPassword(user)) {
         return res.status(403).json({ success: false, password_not_set: true, message: 'Set your password with OTP (Forgot / Set password).' });
       }
