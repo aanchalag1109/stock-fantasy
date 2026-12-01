@@ -9,6 +9,7 @@ const config = require('../config/env');
 const logger = require('../config/logger');
 // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
 const otpService = require('../services/otp.service');
+const passwordAuth = require('../services/password-auth.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Automated Notifications — FCM device tokens
 const deviceTokens = require('../services/notifications/device-token.service');
 const { findByPublicId, absoluteUrl } = require('../helpers/mobile-compat');
@@ -98,37 +99,49 @@ const passwordLogin = async (req, res) => res.status(410).json({
 
 /**
  * POST /api/v1/auth/register
- * Requires the OTP sent by POST /api/v1/auth/send-otp (purpose: signup). No password.
+ * Requires both a valid password and the OTP sent by POST /api/v1/auth/send-otp (purpose: signup).
  */
 const register = async (req, res) => {
   try {
     const { mobile, name, email } = req.body;
+    const trimmedMobile = String(mobile || '').trim();
+    const rawPassword = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (!mobile || String(mobile).trim().length < 10) {
+    if (!mobile || trimmedMobile.length < 10) {
       return res.status(400).json({ success: false, message: 'Valid mobile number required (min 10 digits)' });
     }
     if (!name || !String(name).trim()) {
       return res.status(400).json({ success: false, message: 'Name is required' });
     }
+    if (!/^\d{6}$/.test(String(req.body.otp || '').trim())) {
+      return res.status(400).json({ success: false, message: 'The otp field must be a 6-digit code.' });
+    }
+    if (!rawPassword) {
+      return res.status(400).json({ success: false, message: 'Password is required' });
+    }
+    const passwordProblem = passwordAuth.validatePassword(rawPassword, req.body.password_confirmation);
+    if (passwordProblem) {
+      return res.status(400).json({ success: false, message: passwordProblem });
+    }
 
-    const existing = await User.findOne({ $or: [{ mobile: String(mobile).trim() }, ...(email ? [{ email: String(email).toLowerCase().trim() }] : [])] });
+    const existing = await User.findOne({ $or: [{ mobile: trimmedMobile }, ...(email ? [{ email: String(email).toLowerCase().trim() }] : [])] });
     if (existing) {
-      if (existing.mobile === String(mobile).trim()) {
+      if (existing.mobile === trimmedMobile) {
         return res.status(409).json({ success: false, message: 'User with this mobile number already exists.' });
       }
       return res.status(409).json({ success: false, message: 'Email already in use.' });
     }
 
-    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
     // Verified after the field/duplicate checks so a rejected form does not use up the OTP.
-    const otpResult = await otpService.verifyOtp(String(mobile).trim(), 'signup', req.body.otp);
+    const otpResult = await otpService.verifyOtp(trimmedMobile, 'signup', req.body.otp);
     if (!otpResult.ok) return otpService.sendVerifyError(res, otpResult);
 
     const user = await User.create({
       name: String(name).trim(),
       email: email ? String(email).toLowerCase().trim() : undefined,
-      mobile: String(mobile).trim(),
-      password: null,
+      mobile: trimmedMobile,
+      password: await passwordAuth.hashPassword(rawPassword),
+      password_set_at: new Date(),
       deposit_balance: 0,
       winnings_balance: 0,
     });

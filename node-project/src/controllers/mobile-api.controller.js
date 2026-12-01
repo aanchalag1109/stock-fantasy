@@ -103,14 +103,13 @@ const register = async (req, res) => {
     if (mobile.length < 10 || mobile.length > 15) errors.mobile = ['The mobile field is required.'];
     if (!name || name.length > 255) errors.name = ['The name field is required.'];
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = ['The email field must be a valid email.'];
-    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
-    // The PHP password rule is removed; signup is confirmed by the OTP instead.
+    // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP + mandatory password on Signup.
     if (!/^\d{6}$/.test(String(req.body.otp || '').trim())) errors.otp = ['The otp field must be a 6-digit code.'];
-    // NEW IMPLEMENTATION — NODE.JS PROJECT: login with OTP or password — signup still verifies the mobile
-    // with the OTP; the user may also choose a password now (optional).
-    const wantsPassword = req.body.password !== undefined && req.body.password !== null && req.body.password !== '';
-    if (wantsPassword) {
-      const problem = passwordAuth.validatePassword(req.body.password, req.body.password_confirmation);
+    const rawPassword = typeof req.body.password === 'string' ? req.body.password : '';
+    if (!rawPassword) {
+      errors.password = ['The password field is required.'];
+    } else {
+      const problem = passwordAuth.validatePassword(rawPassword, req.body.password_confirmation);
       if (problem) errors.password = [problem];
     }
     if (Object.keys(errors).length) {
@@ -136,8 +135,8 @@ const register = async (req, res) => {
       name,
       email,
       mobile,
-      password: wantsPassword ? await passwordAuth.hashPassword(req.body.password) : null,
-      password_set_at: wantsPassword ? new Date() : null,
+      password: await passwordAuth.hashPassword(rawPassword),
+      password_set_at: new Date(),
       deposit_balance: 0,
       winnings_balance: 0,
     });

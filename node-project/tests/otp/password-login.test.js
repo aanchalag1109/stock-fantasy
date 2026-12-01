@@ -109,12 +109,12 @@ async function otp(purpose, mobile = MOBILE) {
 }
 async function signup(extra = {}) {
   await otp('signup');
-  return api('/register', { name: 'Asha', email: 'asha@x.com', mobile: MOBILE, otp: OTP, ...extra });
+  return api('/register', { name: 'Asha', email: 'asha@x.com', mobile: MOBILE, otp: OTP, password: 'secret123', ...extra });
 }
 
-describe('signup: OTP always, password optional', () => {
+describe('signup: OTP and password both mandatory', () => {
   beforeEach(reset);
-  test('signup with a password stores a bcrypt hash and enables password login', async () => {
+  test('signup with a password and OTP stores a bcrypt hash and enables password login', async () => {
     const res = await signup({ password: 'secret123', password_confirmation: 'secret123' });
     assert.equal(res.status, 200, res.text);
     assert.ok(await bcrypt.compare('secret123', user().password));
@@ -123,12 +123,23 @@ describe('signup: OTP always, password optional', () => {
     assert.deepEqual([check.body.has_password, check.body.login_methods], [true, ['otp', 'password']]);
   });
 
-  test('signup without a password (OTP only) still works', async () => {
-    const res = await signup();
-    assert.equal(res.status, 200, res.text);
-    assert.equal(user().password, null);
-    const check = await request(app).get(`/api/v1/check-user?mobile=${MOBILE}`);
-    assert.deepEqual(check.body.login_methods, ['otp']);
+  test('signup without a password is rejected before the OTP is used', async () => {
+    await otp('signup');
+    const res = await api('/register', { name: 'Asha', email: 'asha@x.com', mobile: MOBILE, otp: OTP });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.errors.password[0], 'The password field is required.');
+    assert.equal(db.users.length, 0);
+    const retry = await api('/register', { name: 'Asha', email: 'asha@x.com', mobile: MOBILE, otp: OTP, password: 'secret123' });
+    assert.equal(retry.status, 200, 'the same OTP still works after rejected form');
+  });
+
+  test('/api/v1/auth/register also requires both password and OTP', async () => {
+    await otp('signup');
+    let res = await request(app).post('/api/v1/auth/register').send({ name: 'Asha', email: 'asha@x.com', mobile: MOBILE, otp: OTP });
+    assert.equal(res.status, 400);
+    res = await request(app).post('/api/v1/auth/register').send({ name: 'Asha', email: 'asha@x.com', mobile: MOBILE, otp: OTP, password: 'secret123' });
+    assert.equal(res.status, 201, res.text);
+    assert.ok(await bcrypt.compare('secret123', user().password));
   });
 
   test('a weak or mismatched password is rejected before the OTP is used', async () => {
@@ -164,6 +175,7 @@ describe('login: OTP or password', () => {
 
   test('wrong password, unknown user, account without password', async () => {
     await signup();
+    user().password = null;
     let res = await api('/password-login', { mobile: MOBILE, password: 'secret123' });
     assert.equal(res.status, 409);
     assert.equal(res.body.password_not_set, true);
@@ -201,6 +213,7 @@ describe('set / reset password with OTP', () => {
   beforeEach(reset);
   test('an OTP-only user adds a password, then logs in with it', async () => {
     await signup();
+    user().password = null;
     const sent = await api('/send-otp', { mobile: MOBILE, purpose: 'password' });
     assert.equal(sent.status, 200);
     const res = await api('/set-password', { mobile: MOBILE, otp: OTP, password: 'secret123', password_confirmation: 'secret123' });
@@ -235,6 +248,7 @@ describe('update-profile can no longer set a password with only a user_id', () =
 
   test('account without a password → must use OTP', async () => {
     await signup();
+    user().password = null;
     const res = await profile({});
     assert.equal(res.status, 403);
     assert.equal(res.body.password_not_set, true);
