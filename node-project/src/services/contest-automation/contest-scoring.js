@@ -131,13 +131,15 @@ function dynamicPrizeRows(contest, participants) {
     prizePool = totalPool - totalPool * (platformFeePct / 100);
   }
   if (prizePool <= 0 || participants <= 0) return { rows: [], totalPool, prizePool, winners: 0 };
-  // NEW IMPLEMENTATION — NODE.JS PROJECT: per-type winners (h2h/WTA: 1, multiplier: joined ÷ N)
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: paid Nx contests give exact N×entry to exact winners + remaining pool to next rank
+  const nx = formats.multiplierBreakdown(contest, participants, prizePool);
+  if (nx) {
+    return { rows: nx.rows, totalPool, prizePool: nx.paidPool, winners: nx.totalWinners };
+  }
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: per-type winners (h2h/WTA: 1, free multiplier: joined ÷ N)
   const winners = formats.winnersFor(contest, participants, 50);
   if (winners <= 0) return { rows: [], totalPool, prizePool, winners: 0 };
-  // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): an Nx winner gets exactly N × entry fee; the
-  // pool paid out is winners × that, the rest stays with the platform.
-  const paid = formats.payablePool(contest, participants, prizePool);
-  return { rows: buildDynamicPrizeDistribution(winners, paid, contest.category || 'mega'), totalPool, prizePool: paid, winners };
+  return { rows: buildDynamicPrizeDistribution(winners, prizePool, contest.category || 'mega'), totalPool, prizePool, winners };
 }
 
 /**

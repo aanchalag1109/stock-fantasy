@@ -97,13 +97,66 @@ function multiplierPrize(contest) {
 }
 
 /**
- * The prize pool actually paid out for `joined` players: for paid Nx contests winners × N × entry fee
- * (the rest is the platform's), otherwise `prizePool` unchanged.
+ * NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback):
+ *   1. Each of the `exactWinners` gets EXACTLY N × entry_fee ("4x" means 4x).
+ *   2. Any whole-coin remaining pool (`Math.floor(netPool) - exactWinners * N * entry_fee`) is awarded
+ *      to the very next rank (`exactWinners + 1`), clearly flagged with `is_remaining_prize: true` and a
+ *      `note` so the app UI explains why that rank gets the remaining amount.
+ */
+function multiplierBreakdown(contest, joined, netPool) {
+  const count = Math.max(0, Math.floor(Number(joined) || 0));
+  const each = multiplierPrize(contest);
+  if (each == null || count <= 0) return null;
+  const n = multiplierOf(contest) || 2;
+  const exactWinners = multiplierWinners(contest, count);
+  const wholeNet = Math.max(0, Math.floor(Number(netPool) + 1e-6));
+  const exactPool = exactWinners * each;
+  const remaining = Math.max(0, wholeNet - exactPool);
+  const hasRemaining = remaining >= 1 && exactWinners + 1 <= count;
+  const paidPool = hasRemaining ? exactPool + remaining : exactPool;
+  const totalWinners = hasRemaining ? exactWinners + 1 : exactWinners;
+
+  const rows = [];
+  const adminRows = [];
+  if (exactWinners > 0) {
+    const pct = paidPool > 0 ? Math.round(((exactPool / paidPool) * 100) * 10000) / 10000 : 0;
+    const label = exactWinners === 1 ? 'Rank 1' : `Rank 1 to ${exactWinners}`;
+    rows.push({
+      rank_label: label, rank_start: 1, rank_end: exactWinners, winners_count: exactWinners,
+      percentage: pct, prize_amount: exactPool, per_winner_amount: each,
+    });
+    adminRows.push({
+      label, rank_start: 1, rank_end: exactWinners, winners: exactWinners,
+      per_winner: each, prize: exactPool, percent: pct,
+    });
+  }
+  if (hasRemaining) {
+    const nextRank = exactWinners + 1;
+    const pct = paidPool > 0 ? Math.round(((remaining / paidPool) * 100) * 10000) / 10000 : 0;
+    const label = `Rank ${nextRank} (Remaining Pool)`;
+    const note = `Remaining pool after ${n}x winners`;
+    rows.push({
+      rank_label: label, rank_start: nextRank, rank_end: nextRank, winners_count: 1,
+      percentage: pct, prize_amount: remaining, per_winner_amount: remaining,
+      is_remaining_prize: true, note,
+    });
+    adminRows.push({
+      label, rank_start: nextRank, rank_end: nextRank, winners: 1,
+      per_winner: remaining, prize: remaining, percent: pct,
+      is_remaining_prize: true, note,
+    });
+  }
+  return { exactWinners, totalWinners, paidPool, remaining: hasRemaining ? remaining : 0, rows, adminRows };
+}
+
+/**
+ * The prize pool actually paid out for `joined` players: for paid Nx contests
+ * (exactWinners × N × entry fee) + any remaining pool for rank (exactWinners + 1).
  */
 function payablePool(contest, joined, prizePool) {
-  const each = multiplierPrize(contest);
-  if (each == null) return prizePool;
-  return winnersFor(contest, joined) * each;
+  const breakdown = multiplierBreakdown(contest, joined, prizePool);
+  if (!breakdown) return prizePool;
+  return breakdown.paidPool;
 }
 
 function winnersFor(contest, joined, fallbackPct = 30) {
@@ -220,6 +273,6 @@ module.exports = {
   FORMATS, CATEGORIES, NEW_FORMATS, MULTIPLIERS, LEGACY_MIN_PARTICIPANTS,
   formatOf, multiplierOf, isNewFormat, isEqualSplitCategory, isFixedPool,
   winnersFor, formatFloor, minParticipantsFor, labelFor, formatBadge, appBadge,
-  platformFeePct, multiplierPrize, payablePool,
+  platformFeePct, multiplierPrize, multiplierBreakdown, payablePool,
   equalSplitRows, publicFields, validateFormat,
 };

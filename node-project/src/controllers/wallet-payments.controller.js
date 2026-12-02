@@ -149,7 +149,14 @@ const withdrawRequest = async (req, res) => {
   try {
     const user = await userFrom(req, res);
     if (!user) return undefined;
-    const result = await withdrawals.requestWithdrawal({ user, currency: input(req, 'currency'), probcoins: input(req, 'probcoins'), message: input(req, 'message'), payoutMethod: input(req, 'payout_method') });
+    const result = await withdrawals.requestWithdrawal({
+      user,
+      currency: input(req, 'currency'),
+      probcoins: input(req, 'probcoins'),
+      message: input(req, 'message'),
+      payoutMethod: input(req, 'payout_method'),
+      usdtNetwork: input(req, 'usdt_network') || input(req, 'network'),
+    });
     if (!result.ok) return failWith(res, result);
     return res.json({
       success: true,

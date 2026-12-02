@@ -53,13 +53,86 @@ function addressProblem(address, network) {
 /** Why the saved USDT details cannot be used on `network` now, or null. */
 function usdtProblem(details, network) {
   const d = details || {};
-  if (!clean(d.usdt_wallet_address)) return 'Please add your USDT wallet address before withdrawing.';
-  const problem = addressProblem(d.usdt_wallet_address, network);
+  const addr = network === 'TRC20'
+    ? (clean(d.usdt_trc20_address) || clean(d.usdt_wallet_address))
+    : network === 'BEP20'
+      ? (clean(d.usdt_bep20_address) || clean(d.usdt_wallet_address))
+      : clean(d.usdt_wallet_address);
+  if (!addr) return 'Please add your USDT wallet address before withdrawing.';
+  const problem = addressProblem(addr, network);
   if (problem) return `${problem} Please update your USDT address; withdrawals are paid on ${network}.`;
-  if (d.usdt_saved_network && d.usdt_saved_network !== network) {
-    return `Your USDT address was saved for ${d.usdt_saved_network}, but withdrawals are paid on ${network}. Please save it again.`;
+  if (!((network === 'TRC20' && clean(d.usdt_trc20_address)) || (network === 'BEP20' && clean(d.usdt_bep20_address)))) {
+    if (d.usdt_saved_network && d.usdt_saved_network !== network) {
+      return `Your USDT address was saved for ${d.usdt_saved_network}, but withdrawals are paid on ${network}. Please save it again.`;
+    }
   }
   return null;
+}
+
+/** { TRC20?: address, BEP20?: address, ERC20?: address } for valid saved addresses on allowed networks. */
+function usdtDestinations(details, allowedNetworks) {
+  const d = details || {};
+  const allowed = Array.isArray(allowedNetworks) ? allowedNetworks : settings.allowedNetworksForSetting(allowedNetworks || 'TRC20');
+  const out = {};
+  const legacy = clean(d.usdt_wallet_address);
+  const legacyNet = clean(d.usdt_saved_network).toUpperCase();
+
+  for (const net of allowed) {
+    let candidate = '';
+    if (net === 'TRC20') {
+      candidate = clean(d.usdt_trc20_address) || ((!legacyNet || legacyNet === 'TRC20') ? legacy : '');
+    } else if (net === 'BEP20') {
+      candidate = clean(d.usdt_bep20_address) || ((!legacyNet || legacyNet === 'BEP20') ? legacy : '');
+    } else if (net === 'ERC20') {
+      candidate = (!legacyNet || legacyNet === 'ERC20') ? legacy : '';
+    }
+    if (candidate && !addressProblem(candidate, net)) {
+      out[net] = candidate;
+    }
+  }
+  return out;
+}
+
+/** Picks the USDT network & address to withdraw to; requires user choice when BOTH are allowed and saved. */
+function chooseUsdt(details, networkSetting, requestedNetwork) {
+  const allowed = Array.isArray(networkSetting)
+    ? networkSetting
+    : settings.allowedNetworksForSetting(networkSetting || 'TRC20');
+  const saved = usdtDestinations(details, allowed);
+  const readyNetworks = allowed.filter((n) => saved[n]);
+  const wanted = clean(requestedNetwork).toUpperCase();
+
+  if (wanted) {
+    if (!allowed.includes(wanted)) {
+      return fail(400, `${wanted} withdrawals are not enabled. Allowed: ${allowed.join(', ')}.`, {
+        payment_details_required: true,
+        allowed_networks: allowed,
+      });
+    }
+    if (saved[wanted]) return { ok: true, network: wanted, address: saved[wanted] };
+    return fail(400, `Please add your ${wanted} USDT wallet address before withdrawing.`, {
+      payment_details_required: true,
+      network: wanted,
+      allowed_networks: allowed,
+    });
+  }
+
+  if (readyNetworks.length === 1) {
+    return { ok: true, network: readyNetworks[0], address: saved[readyNetworks[0]] };
+  }
+  if (readyNetworks.length > 1) {
+    return fail(400, `Choose which USDT network to withdraw to: ${readyNetworks.join(' or ')}.`, {
+      usdt_network_required: true,
+      networks: readyNetworks,
+    });
+  }
+  if (allowed.length === 1) {
+    return fail(400, usdtProblem(details, allowed[0]), { payment_details_required: true, network: allowed[0] });
+  }
+  return fail(400, 'Please add your TRC20 or BEP20 USDT wallet address before withdrawing.', {
+    payment_details_required: true,
+    allowed_networks: allowed,
+  });
 }
 
 // ── INR destinations ────────────────────────────────────────────────────────
@@ -105,12 +178,16 @@ function maskAccount(value) {
 /** A withdrawal's payout_details without the full account number (for the app). */
 const maskDestination = (d) => (d && d.account_number ? { ...d, account_number: maskAccount(d.account_number) } : d || null);
 
-/** What the app gets. `network` is the one withdrawals are paid on. */
-function publicDetails(details, network) {
+/** What the app gets. `networkSetting` is 'TRC20' | 'BEP20' | 'ERC20' | 'BOTH'. */
+function publicDetails(details, networkSetting) {
   const d = details && typeof details.toObject === 'function' ? details.toObject() : details || {};
   const saved = inrDestinations(d);
-  const problem = usdtProblem(d, network);
-  const address = clean(d.usdt_wallet_address) || null;
+  const allowed = settings.allowedNetworksForSetting(networkSetting || 'TRC20');
+  const usdtSaved = usdtDestinations(d, ['TRC20', 'BEP20', 'ERC20']);
+  const readyNetworks = allowed.filter((n) => usdtSaved[n]);
+  const primaryNet = readyNetworks[0] || allowed[0];
+  const problem = allowed.length === 1 ? usdtProblem(d, allowed[0]) : (readyNetworks.length ? null : 'Please add your TRC20 or BEP20 USDT wallet address.');
+  const address = usdtSaved[primaryNet] || clean(d.usdt_wallet_address) || null;
   return {
     otp_required: config.PAYOUT_DETAILS_OTP,
     otp_purpose: OTP_PURPOSE,
@@ -126,7 +203,18 @@ function publicDetails(details, network) {
       ifsc_code: clean(d.ifsc_code) || null,
       bank_name: clean(d.bank_name) || null,
     },
-    usdt: { ready: !problem, usdt_wallet_address: address, network, problem: address ? problem : null },
+    usdt: {
+      ready: readyNetworks.length > 0,
+      allowed_networks: allowed,
+      ready_networks: readyNetworks,
+      network: networkSetting || 'TRC20',
+      usdt_trc20_address: usdtSaved.TRC20 || clean(d.usdt_trc20_address) || null,
+      usdt_bep20_address: usdtSaved.BEP20 || clean(d.usdt_bep20_address) || null,
+      trc20: { address: usdtSaved.TRC20 || null, ready: Boolean(usdtSaved.TRC20), allowed: allowed.includes('TRC20') },
+      bep20: { address: usdtSaved.BEP20 || null, ready: Boolean(usdtSaved.BEP20), allowed: allowed.includes('BEP20') },
+      usdt_wallet_address: address,
+      problem: address && allowed.length === 1 ? problem : null,
+    },
   };
 }
 
@@ -155,18 +243,63 @@ function checkUpi(b, current) {
   // Keep the name an older save kept in the shared field.
   return { errors, set: { upi_id: upi, upi_holder_name: name || (clean(current.upi_id) === upi ? clean(current.upi_holder_name) || null : null) } };
 }
-function checkUsdt(b, network) {
-  const address = clean(b.usdt_wallet_address);
-  const problem = addressProblem(address, network);
-  return {
-    errors: problem ? { usdt_wallet_address: problem } : {},
-    set: { usdt_wallet_address: address, usdt_network: network, usdt_saved_network: network },
-  };
+function checkUsdt(b, networkSetting) {
+  const allowed = settings.allowedNetworksForSetting(networkSetting || 'TRC20');
+  const errors = {};
+  const set = {};
+
+  const hasTrc = b.usdt_trc20_address !== undefined && clean(b.usdt_trc20_address) !== '';
+  const hasBep = b.usdt_bep20_address !== undefined && clean(b.usdt_bep20_address) !== '';
+  const hasLegacy = b.usdt_wallet_address !== undefined && clean(b.usdt_wallet_address) !== '';
+
+  if (hasTrc) {
+    const trc = clean(b.usdt_trc20_address);
+    const problem = addressProblem(trc, 'TRC20');
+    if (problem) errors.usdt_trc20_address = problem;
+    else {
+      set.usdt_trc20_address = trc;
+      set.usdt_wallet_address = trc;
+      set.usdt_network = 'TRC20';
+      set.usdt_saved_network = 'TRC20';
+    }
+  }
+  if (hasBep) {
+    const bep = clean(b.usdt_bep20_address);
+    const problem = addressProblem(bep, 'BEP20');
+    if (problem) errors.usdt_bep20_address = problem;
+    else {
+      set.usdt_bep20_address = bep;
+      if (!set.usdt_wallet_address) {
+        set.usdt_wallet_address = bep;
+        set.usdt_network = 'BEP20';
+        set.usdt_saved_network = 'BEP20';
+      }
+    }
+  }
+  if (hasLegacy || (!hasTrc && !hasBep)) {
+    const address = clean(b.usdt_wallet_address);
+    const requestedNet = clean(b.usdt_network || b.network).toUpperCase();
+    const targetNet = requestedNet || (allowed.length === 1 ? allowed[0] : (/^T/.test(address) ? 'TRC20' : 'BEP20'));
+    if (requestedNet && !['TRC20', 'BEP20', 'ERC20'].includes(requestedNet)) {
+      errors.usdt_network = 'USDT network must be TRC20, BEP20, or ERC20.';
+    } else {
+      const problem = addressProblem(address, targetNet);
+      if (problem) errors.usdt_wallet_address = problem;
+      else {
+        set.usdt_wallet_address = address;
+        set.usdt_network = targetNet;
+        set.usdt_saved_network = targetNet;
+        if (targetNet === 'TRC20') set.usdt_trc20_address = address;
+        if (targetNet === 'BEP20') set.usdt_bep20_address = address;
+      }
+    }
+  }
+  return { errors, set };
 }
 const EMPTY = {
   bank: { account_holder_name: null, account_number: null, ifsc_code: null, bank_name: null },
   upi: { upi_id: null, upi_holder_name: null },
-  usdt: { usdt_wallet_address: '', usdt_saved_network: null },
+  usdt: { usdt_wallet_address: '', usdt_trc20_address: '', usdt_bep20_address: '', usdt_saved_network: null },
 };
 
 /** The OTP check. Runs after validation, so a rejected form does not use up the code. */
@@ -199,8 +332,8 @@ async function save(user, parts, otp) {
     Object.assign(errors, result.errors);
     Object.assign(set, result.set);
   });
-  if (!Object.keys(set).length) return fail(422, 'Enter your bank account, UPI ID or USDT address.', { errors: {} });
   if (Object.keys(errors).length) return fail(422, Object.values(errors)[0], { errors });
+  if (!Object.keys(set).length) return fail(422, 'Enter your bank account, UPI ID or USDT address.', { errors: {} });
 
   // A UPI saved with the old shared name keeps that name when a bank account takes the field over.
   const upiKeepsName = set.account_number && !('upi_id' in set) && clean(current.upi_id) && !clean(current.upi_holder_name) && !clean(current.account_number);
@@ -224,5 +357,5 @@ function partsFromInrForm(body) {
 }
 
 module.exports = {
-  OTP_PURPOSE, save, partsFromInrForm, publicDetails, chooseInr, inrDestinations, usdtProblem, addressProblem, isTronAddress, maskAccount, maskDestination,
+  OTP_PURPOSE, save, partsFromInrForm, publicDetails, chooseInr, chooseUsdt, usdtDestinations, inrDestinations, usdtProblem, addressProblem, isTronAddress, maskAccount, maskDestination,
 };

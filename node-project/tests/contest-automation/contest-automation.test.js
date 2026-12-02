@@ -390,11 +390,11 @@ describe('results (contest:calculate-performance)', () => {
     const result = await runContestResults();
     await settle();
     assert.equal(result.cancelled, 0);
-    // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): 9 × 100 − 10% = 810 → ⌊810 ÷ 400⌋ = 2 winners,
-    // each exactly 4 × 100 = 400 (the remaining 10 stays with the platform)
+    // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): 9 × 100 − 10% = 810 → ⌊810 ÷ 400⌋ = 2 winners × 400,
+    // and the remaining 10 goes to Rank 3
     assert.equal(get('User', four[0].user._id).winnings_balance, 400);
     assert.equal(get('User', four[1].user._id).winnings_balance, 400);
-    assert.equal(get('User', four[2].user._id).winnings_balance, 0);
+    assert.equal(get('User', four[2].user._id).winnings_balance, 10);
     // 3 × 50 − 20% = 120 → rank 1 only
     assert.equal(get('User', w[0].user._id).winnings_balance, 120);
     assert.equal(get('User', w[1].user._id).winnings_balance, 0);

@@ -126,7 +126,12 @@ describe('saving and removing', () => {
     assert.deepEqual(res.body.inr.methods, ['BANK', 'UPI']);
     assert.deepEqual(res.body.inr.bank, { account_holder_name: 'Asha Rao', account_number_masked: '••••••••9012', ifsc_code: 'HDFC0001234', bank_name: 'HDFC' });
     assert.deepEqual(res.body.inr.upi, { upi_id: 'asha@okhdfc', name: 'Asha R' });
-    assert.deepEqual(res.body.usdt, { ready: true, usdt_wallet_address: TRC, network: 'TRC20', problem: null });
+    assert.equal(res.body.usdt.ready, true);
+    assert.equal(res.body.usdt.usdt_wallet_address, TRC);
+    assert.equal(res.body.usdt.usdt_trc20_address, TRC);
+    assert.equal(res.body.usdt.network, 'TRC20');
+    assert.deepEqual(res.body.usdt.allowed_networks, ['TRC20']);
+    assert.equal(res.body.usdt.problem, null);
     assert.deepEqual(await details(), { success: true, otp_required: res.body.otp_required, otp_purpose: 'payout_details', inr: res.body.inr, usdt: res.body.usdt });
     assert.equal(pd().account_number, '123456789012', 'stored in full for the admin');
   });
@@ -370,8 +375,42 @@ describe('admin', () => {
   });
 
   test('the schema keeps the new fields and the OTP purpose', () => {
-    const u = new models.User({ payment_details: { upi_holder_name: 'A', usdt_saved_network: 'TRC20' } });
-    assert.deepEqual([u.payment_details.upi_holder_name, u.payment_details.usdt_saved_network], ['A', 'TRC20']);
+    const u = new models.User({ payment_details: { upi_holder_name: 'A', usdt_saved_network: 'TRC20', usdt_trc20_address: TRC, usdt_bep20_address: EVM } });
+    assert.deepEqual([u.payment_details.upi_holder_name, u.payment_details.usdt_saved_network, u.payment_details.usdt_trc20_address, u.payment_details.usdt_bep20_address], ['A', 'TRC20', TRC, EVM]);
     assert.ok(models.Otp.schema.path('purpose').enumValues.includes('payout_details'));
+  });
+});
+
+describe('dual TRC20 & BEP20 USDT addresses + Admin BOTH setting', () => {
+  beforeEach(reset);
+
+  test('when admin sets BOTH, user can save TRC20 & BEP20 addresses and choose network on withdraw', async () => {
+    db.settings.usdt_withdrawal_network = 'BOTH';
+    const saved = await save('/payout-details/usdt', { usdt_trc20_address: TRC, usdt_bep20_address: EVM });
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(saved.body.usdt.allowed_networks, ['TRC20', 'BEP20']);
+    assert.equal(saved.body.usdt.usdt_trc20_address, TRC);
+    assert.equal(saved.body.usdt.usdt_bep20_address, EVM);
+
+    // Without network choice → asks player to choose
+    const ask = await withdraw({ currency: 'USDT', probcoins: '1000' });
+    assert.equal(ask.status, 400);
+    assert.equal(ask.body.usdt_network_required, true);
+    assert.deepEqual(ask.body.networks, ['TRC20', 'BEP20']);
+
+    // Choosing BEP20 withdraws to BEP20 address
+    const wBep = await withdraw({ currency: 'USDT', probcoins: '1000', usdt_network: 'BEP20' });
+    assert.equal(wBep.status, 200, wBep.text);
+    assert.deepEqual([wBep.body.withdrawal.usdt_network, wBep.body.withdrawal.usdt_wallet_address], ['BEP20', EVM]);
+
+    // Choosing TRC20 withdraws to TRC20 address
+    const wTrc = await withdraw({ currency: 'USDT', probcoins: '1000', usdt_network: 'TRC20' });
+    assert.equal(wTrc.status, 200, wTrc.text);
+    assert.deepEqual([wTrc.body.withdrawal.usdt_network, wTrc.body.withdrawal.usdt_wallet_address], ['TRC20', TRC]);
+
+    // Admin restricts to BEP20 only → TRC20 is refused
+    db.settings.usdt_withdrawal_network = 'BEP20';
+    const blocked = await withdraw({ currency: 'USDT', probcoins: '1000', usdt_network: 'TRC20' });
+    assert.equal(blocked.status, 400);
   });
 });

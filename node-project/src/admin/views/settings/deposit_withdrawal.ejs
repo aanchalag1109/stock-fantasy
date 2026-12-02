@@ -124,11 +124,11 @@
                                         <div class="form-text mb-2">Disabled stops new <%= col.currency %> requests at once. Requests already made stay in Withdrawal Requests and can still be accepted or rejected.<% if (col.currency === 'USDT') { %> Enabled also needs the USDT limits and rate to be set.<% } %></div>
                                         <% if (col.currency === 'USDT') { %>
                                         <label for="usdt_withdrawal_network" class="form-label small mb-1">Network users withdraw to</label>
-                                        <select name="usdt_withdrawal_network" id="usdt_withdrawal_network" class="form-select form-select-sm" style="max-width:200px">
-                                            <% networks.forEach(n => { %><option value="<%= n %>" <%= val('usdt_withdrawal_network') === n ? 'selected' : '' %>><%= n %></option><% }) %>
+                                        <select name="usdt_withdrawal_network" id="usdt_withdrawal_network" class="form-select form-select-sm" style="max-width:220px">
+                                            <% networks.forEach(n => { %><option value="<%= n %>" <%= val('usdt_withdrawal_network') === n ? 'selected' : '' %>><%= n === 'BOTH' ? 'Both (TRC20 & BEP20)' : n %></option><% }) %>
                                         </select>
                                         <div class="invalid-feedback" data-error-for="usdt_withdrawal_network"></div>
-                                        <div class="form-text">If you change this, players must save a USDT address for the new network before their next withdrawal.</div>
+                                        <div class="form-text">Choose TRC20 only, BEP20 only, or Both (users can save both addresses and select which network when withdrawing).</div>
                                         <% } %>
                                     </div>
                                 </div>

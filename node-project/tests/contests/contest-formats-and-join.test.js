@@ -32,10 +32,15 @@ describe('contest formats', () => {
     assert.equal(formats.winnersFor(nx(4), 9), 2);
     assert.equal(formats.winnersFor(nx(3), 9), 3, 'no floating-point rounding down');
     assert.equal(formats.winnersFor(nx(4), 3), 0);
-    // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): each Nx winner gets exactly N × entry fee; the
-    // platform fee means fewer winners. 4x, 12 players, ₹100, 10% → pool 1,080 → 2 winners × ₹400.
+    // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): each Nx winner gets exactly N × entry fee;
+    // any remaining pool goes to the very next rank with an explicit UI label/note.
     assert.equal(formats.winnersFor(nx(4, { platform_fee: 10 }), 12), 2);
-    assert.equal(formats.payablePool(nx(4, { platform_fee: 10 }), 12, 1080), 800);
+    assert.equal(formats.payablePool(nx(4, { platform_fee: 10 }), 12, 1080), 1080);
+    const breakdown = formats.multiplierBreakdown(nx(4, { platform_fee: 10 }), 12, 1080);
+    assert.equal(breakdown.rows.length, 2);
+    assert.deepEqual([breakdown.rows[0].rank_start, breakdown.rows[0].rank_end, breakdown.rows[0].per_winner_amount], [1, 2, 400]);
+    assert.deepEqual([breakdown.rows[1].rank_start, breakdown.rows[1].per_winner_amount, breakdown.rows[1].is_remaining_prize], [3, 280, true]);
+    assert.match(breakdown.rows[1].note, /Remaining pool after 4x winners/);
     assert.equal(formats.multiplierPrize(nx(8, { entry_fee: 50 })), 400);
     assert.equal(formats.winnersFor(nx(2, { platform_fee: 10 }), 10), 4, '10 × 90% ÷ 2 = 4.5 → 4');
     assert.equal(formats.winnersFor(nx(4, { entry_fee: 0, platform_fee: 50 }), 8), 2, 'free contest: players ÷ N');

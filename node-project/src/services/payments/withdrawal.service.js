@@ -44,7 +44,7 @@ async function findUser(ref) {
  * @param {{ user:object, currency:string, probcoins:any, message?:string, payoutMethod?:'BANK'|'UPI' }} input
  * @returns {Promise<{ ok:true, withdrawal:object, quote:object, user:object } | { ok:false, status:number, message:string }>}
  */
-async function requestWithdrawal({ user, currency, probcoins, message, payoutMethod }) {
+async function requestWithdrawal({ user, currency, probcoins, message, payoutMethod, usdtNetwork }) {
   if (!user) return fail(404, 'User not found');
   const quote = await withdrawalQuote({ currency, probcoins });
   if (!quote.ok) return quote;
@@ -59,11 +59,13 @@ async function requestWithdrawal({ user, currency, probcoins, message, payoutMet
 
   const details = user.payment_details || {};
   let destination;
+  let chosenUsdtNet = quote.network;
   if (quote.currency === 'USDT') {
-    // NEW IMPLEMENTATION — NODE.JS PROJECT: the address must fit the network admin pays on
-    const problem = payoutDetails.usdtProblem(details, quote.network);
-    if (problem) return fail(400, problem, { payment_details_required: true, network: quote.network });
-    destination = { usdt_wallet_address: clean(details.usdt_wallet_address), usdt_network: quote.network };
+    // NEW IMPLEMENTATION — NODE.JS PROJECT: TRC20, BEP20, or BOTH — player chooses when both are saved
+    const usdt = payoutDetails.chooseUsdt(details, quote.network, usdtNetwork);
+    if (!usdt.ok) return usdt;
+    chosenUsdtNet = usdt.network;
+    destination = { usdt_wallet_address: usdt.address, usdt_network: usdt.network };
   } else {
     // NEW IMPLEMENTATION — NODE.JS PROJECT: bank or UPI, the player's choice when both are saved
     const inr = payoutDetails.chooseInr(details, payoutMethod);
@@ -91,7 +93,7 @@ async function requestWithdrawal({ user, currency, probcoins, message, payoutMet
     });
     await ensureOldId(WithdrawalRequest, withdrawal);
     const to = quote.currency === 'USDT'
-      ? `${quote.payout_amount} USDT (${quote.network})`
+      ? `${quote.payout_amount} USDT (${chosenUsdtNet})`
       : `₹${quote.payout_amount} (${destination.payout_details.method})`;
     await Transaction.create({
       user_id: user._id,

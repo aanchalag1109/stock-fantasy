@@ -168,8 +168,12 @@ function generateDefaultPrizeDistribution(totalWinners, prizePool, category = 'm
   }));
 }
 
-function buildPrizeDistribution(body, category, totalWinners, prizePool) {
-  // NEW IMPLEMENTATION — NODE.JS PROJECT: H2H / WTA / Nx — winners share the pool equally
+function buildPrizeDistribution(body, category, totalWinners, prizePool, contestLike = null) {
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: H2H / WTA / Nx — winners share the pool equally; Nx gives remaining to next rank
+  if (contestLike) {
+    const nx = formats.multiplierBreakdown(contestLike, contestLike.participants, prizePool);
+    if (nx) return nx.adminRows;
+  }
   if (formats.isNewFormat({ category })) return formats.equalSplitRows(totalWinners, prizePool);
   // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): mega / equal (flexible pools) — always built on
   // the server, so what admin saves is exactly what the app shows and the payout pays (the table posted by
@@ -256,17 +260,21 @@ function poolFrom(body, fields) {
     platformFeeAmount = (totalPool * fields.platformFee) / 100;
     prizePool = totalPool - platformFeeAmount;
   }
-  const contestLike = { category: body.category, multiplier: fields.multiplier, entry_fee: fields.entryFee, platform_fee: fields.platformFee };
-  const totalWinners = formats.isNewFormat({ category: body.category })
+  const contestLike = { category: body.category, multiplier: fields.multiplier, entry_fee: fields.entryFee, platform_fee: fields.platformFee, participants: fields.participants };
+  let totalWinners = formats.isNewFormat({ category: body.category })
     ? formats.winnersFor(contestLike, fields.participants)
     : Math.max(1, Math.floor(fields.participants * (fields.winning / 100)));
   // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): Nx — every winner gets exactly N × entry fee;
-  // what is not paid out stays with the platform.
+  // any remaining pool goes to rank (exactWinners + 1).
   if (!isFixed) {
-    const paid = formats.payablePool(contestLike, fields.participants, prizePool);
-    if (paid !== prizePool) { platformFeeAmount = totalPool - paid; prizePool = paid; }
+    const nx = formats.multiplierBreakdown(contestLike, fields.participants, prizePool);
+    if (nx) {
+      totalWinners = nx.totalWinners;
+      prizePool = nx.paidPool;
+      platformFeeAmount = totalPool - nx.paidPool;
+    }
   }
-  return { isFixed, totalPool, platformFeeAmount, prizePool, totalWinners };
+  return { isFixed, totalPool, platformFeeAmount, prizePool, totalWinners, contestLike };
 }
 
 async function sessionsByIds(ids) {
@@ -324,7 +332,7 @@ function contestPayload(body, fields, pools) {
     bot_join_minutes_before: phpInt(body.bot_join_minutes_before, 30),
     // NEW IMPLEMENTATION — NODE.JS PROJECT: create a fresh copy when this contest fills up
     auto_create_on_full: isPinned(body.auto_create_on_full),
-    prize_distribution: buildPrizeDistribution(body, body.category, pools.totalWinners, pools.prizePool),
+    prize_distribution: buildPrizeDistribution(body, body.category, pools.totalWinners, pools.prizePool, pools.contestLike),
     // NEW IMPLEMENTATION — NODE.JS PROJECT: Fantasy contest formats
     multiplier: fields.multiplier,
     min_participants: fields.minParticipants,

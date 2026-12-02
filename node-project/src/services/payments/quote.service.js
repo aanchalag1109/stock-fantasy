@@ -192,6 +192,7 @@ async function withdrawalQuote({ currency: rawCurrency, probcoins } = {}) {
   }
   const limits = await settings.limitsFor('withdrawal', currency);
   const coinLimits = probcoinRange(limits, rate);
+  const networkSetting = currency === 'USDT' ? await settings.getWithdrawalNetwork() : null;
   return {
     ok: true,
     currency,
@@ -202,7 +203,8 @@ async function withdrawalQuote({ currency: rawCurrency, probcoins } = {}) {
     max_amount: limits ? limits.max : null,
     min_probcoins: coinLimits.min, // NEW IMPLEMENTATION — NODE.JS PROJECT: limits in ProbCoins
     max_probcoins: coinLimits.max,
-    network: currency === 'USDT' ? await settings.getWithdrawalNetwork() : null,
+    network: networkSetting,
+    allowed_networks: networkSetting ? settings.allowedNetworksForSetting(networkSetting) : null,
   };
 }
 

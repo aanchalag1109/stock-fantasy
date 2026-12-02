@@ -40,7 +40,8 @@ const CHARGE_KEYS = {
   USDT: { percent: 'usdt_deposit_charge_percent', fixed: 'usdt_deposit_charge_fixed', bearer: 'usdt_deposit_charge_bearer' },
 };
 const WITHDRAWAL_NETWORK_KEY = 'usdt_withdrawal_network';
-const WITHDRAWAL_NETWORKS = ['TRC20', 'BEP20', 'ERC20'];
+const WITHDRAWAL_NETWORKS = ['TRC20', 'BEP20', 'ERC20', 'BOTH'];
+const allowedNetworksForSetting = (value) => (value === 'BOTH' ? ['TRC20', 'BEP20'] : [WITHDRAWAL_NETWORKS.includes(value) ? value : 'TRC20']);
 const WITHDRAWAL_SWITCH_KEYS = { INR: 'inr_withdrawal_status', USDT: 'usdt_withdrawal_status' };
 // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): deposits on / off per currency. Never saved = on.
 const DEPOSIT_SWITCH_KEYS = { INR: 'inr_deposit_status', USDT: 'usdt_deposit_status' };
@@ -230,6 +231,10 @@ async function getWithdrawalNetwork() {
   return WITHDRAWAL_NETWORKS.includes(stored[WITHDRAWAL_NETWORK_KEY]) ? stored[WITHDRAWAL_NETWORK_KEY] : 'TRC20';
 }
 
+async function getAllowedWithdrawalNetworks() {
+  return allowedNetworksForSetting(await getWithdrawalNetwork());
+}
+
 /**
  * NEW IMPLEMENTATION — NODE.JS PROJECT
  *
@@ -346,7 +351,7 @@ function limitErrorBody(check) {
 
 module.exports = {
   KEYS, DEFAULTS, MAX_ALLOWED_AMOUNT, MAX_CHARGE_PERCENT, CURRENCIES, UNIT, LIMIT_KEYS, CHARGE_KEYS,
-  WITHDRAWAL_NETWORK_KEY, WITHDRAWAL_NETWORKS, getLimits, validate, saveLimits, getCharges, getWithdrawalNetwork, isWithdrawalAllowed, isDepositAllowed, isKycRequired,
+  WITHDRAWAL_NETWORK_KEY, WITHDRAWAL_NETWORKS, allowedNetworksForSetting, getLimits, validate, saveLimits, getCharges, getWithdrawalNetwork, getAllowedWithdrawalNetworks, isWithdrawalAllowed, isDepositAllowed, isKycRequired,
   DEPOSIT_SWITCH_KEYS,
   checkTransactionAmount, limitErrorBody, limitsFor,
 };
