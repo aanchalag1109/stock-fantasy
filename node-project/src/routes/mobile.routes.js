@@ -107,6 +107,22 @@ router.get('/social-links', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to fetch social links' });
   }
 });
+// NEW IMPLEMENTATION — NODE.JS PROJECT: Telegram Support Link managed from admin → Settings
+router.get('/support-links', async (req, res) => {
+  try {
+    const socialLinks = require('../services/social-links.service');
+    const support = await socialLinks.getSupportSettings();
+    const link = support.enabled && support.url ? support.url : null;
+    return res.json({
+      success: true,
+      telegram_support_link: link,
+      enabled: Boolean(link),
+      support: { telegram: link },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch support links' });
+  }
+});
 router.post('/update-profile', (req, res, next) => {
   profileUpload(req, res, (err) => (err ? res.status(500).json({ success: false, message: 'Profile update failed: ' + err.message, errors: null }) : next()));
 }, api.updateProfile);

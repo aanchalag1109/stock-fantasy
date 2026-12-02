@@ -111,4 +111,35 @@ async function publicLinks() {
     .map((p) => ({ platform: p.key, label: p.label, icon: p.icon, url: links[p.key].url }));
 }
 
-module.exports = { SETTINGS_KEY, PLATFORMS, DEFAULT_URLS, getSettings, validate, saveSettings, publicLinks, cleanUrl, merge };
+const SUPPORT_URL_KEY = 'telegram_support_link';
+const SUPPORT_ENABLED_KEY = 'telegram_support_enabled';
+
+async function getSupportSettings() {
+  const rows = await Setting.find({ key: { $in: [SUPPORT_URL_KEY, SUPPORT_ENABLED_KEY] } }).lean();
+  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const url = cleanUrl(map[SUPPORT_URL_KEY]) || '';
+  const enabled = Boolean(url) && map[SUPPORT_ENABLED_KEY] !== false && map[SUPPORT_ENABLED_KEY] !== 'false' && map[SUPPORT_ENABLED_KEY] !== '0';
+  return { url, enabled };
+}
+
+async function saveSupportSettings(body = {}) {
+  const raw = typeof body.telegram_support_link === 'string' ? body.telegram_support_link.trim() : '';
+  const enabled = toBool(body.telegram_support_enabled);
+  const url = cleanUrl(raw);
+  if (raw && !url) {
+    return { ok: false, error: 'Telegram Support Link: enter a full link starting with https:// (e.g. https://t.me/your_support).' };
+  }
+  if (enabled && !url) {
+    return { ok: false, error: 'Telegram Support Link: add a link or switch it off.' };
+  }
+  await Promise.all([
+    Setting.findOneAndUpdate({ key: SUPPORT_URL_KEY }, { key: SUPPORT_URL_KEY, value: url || '' }, { upsert: true }),
+    Setting.findOneAndUpdate({ key: SUPPORT_ENABLED_KEY }, { key: SUPPORT_ENABLED_KEY, value: enabled && !!url }, { upsert: true }),
+  ]);
+  return { ok: true, ...(await getSupportSettings()) };
+}
+
+module.exports = {
+  SETTINGS_KEY, PLATFORMS, DEFAULT_URLS, getSettings, validate, saveSettings, publicLinks, cleanUrl, merge,
+  getSupportSettings, saveSupportSettings,
+};

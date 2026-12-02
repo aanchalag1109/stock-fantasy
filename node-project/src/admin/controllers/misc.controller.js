@@ -220,10 +220,10 @@ const notifications = {
 
 // ─── SETTINGS ─────────────────────────────────────────────────────────────────
 // Keys the App Settings & Pages screen owns (see routes/settings.routes.js).
-const APP_SETTING_KEYS = ['payment_api', 'terms', 'privacy', 'about', 'payment_policy'];
+const APP_SETTING_KEYS = ['payment_api', 'terms', 'privacy', 'about', 'payment_policy', 'telegram_support_link'];
 
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Social links managed from the admin panel
-async function renderSettings(req, res, { social, socialErrors = {} } = {}) {
+async function renderSettings(req, res, { social, socialErrors = {}, support, supportError = null } = {}) {
   const items = await Setting.find().lean();
   const settingsMap = {};
   items.forEach(s => { settingsMap[s.key] = s.value; });
@@ -233,6 +233,8 @@ async function renderSettings(req, res, { social, socialErrors = {} } = {}) {
     social: social || (await socialLinks.getSettings()),
     socialPlatforms: socialLinks.PLATFORMS,
     socialErrors,
+    support: support || (await socialLinks.getSupportSettings()),
+    supportError,
     admin: req.session.admin,
   });
 }
@@ -250,6 +252,24 @@ const settings = {
       logger.info(`[social-links] ${req.adminAccess ? req.adminAccess.email : 'admin'} updated social links`);
       req.flash('success', 'Social links saved.');
       return res.redirect('/settings#social-links');
+    } catch (err) { return next(err); }
+  },
+  saveTelegramSupport: async (req, res, next) => {
+    try {
+      const result = await socialLinks.saveSupportSettings(req.body);
+      if (!result.ok) {
+        res.status(422);
+        return renderSettings(req, res, {
+          support: {
+            url: typeof req.body.telegram_support_link === 'string' ? req.body.telegram_support_link.trim() : '',
+            enabled: Boolean(req.body.telegram_support_enabled),
+          },
+          supportError: result.error,
+        });
+      }
+      logger.info(`[support] ${req.adminAccess ? req.adminAccess.email : 'admin'} updated Telegram support link`);
+      req.flash('success', 'Telegram support link saved.');
+      return res.redirect('/settings#telegram-support');
     } catch (err) { return next(err); }
   },
   update: async (req, res) => {

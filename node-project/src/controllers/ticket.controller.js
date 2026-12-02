@@ -22,8 +22,13 @@ const getUserTickets = async (req, res) => {
   try {
     const userId = req.query.user_id || req.userId;
     if (!userId) return res.status(400).json({ success: false, message: 'user_id required' });
-    const tickets = await Ticket.find({ user_id: userId }).sort({ created_at: -1 }).lean();
-    return res.json({ success: true, tickets });
+    const socialLinks = require('../services/social-links.service');
+    const [tickets, support] = await Promise.all([
+      Ticket.find({ user_id: userId }).sort({ created_at: -1 }).lean(),
+      socialLinks.getSupportSettings(),
+    ]);
+    const telegramSupportLink = support.enabled && support.url ? support.url : null;
+    return res.json({ success: true, tickets, telegram_support_link: telegramSupportLink });
   } catch (err) {
     logger.error('getUserTickets error:', err.message);
     res.status(500).json({ success: false, message: 'Failed to fetch tickets' });

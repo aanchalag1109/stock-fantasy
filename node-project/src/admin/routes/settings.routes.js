@@ -13,5 +13,6 @@ router.post('/about', requireAdmin, requirePermission('app_settings.edit'), sett
 router.post('/payment-policy', requireAdmin, requirePermission('app_settings.edit'), settings.saveKey('payment_policy'));
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Social links managed from the admin panel
 router.post('/social-links', requireAdmin, requirePermission('app_settings.edit'), settings.saveSocialLinks);
+router.post('/telegram-support', requireAdmin, requirePermission('app_settings.edit'), settings.saveTelegramSupport);
 router.put('/password', requireAdmin, require('../controllers/pages.controller').profile.password);
 module.exports = router;

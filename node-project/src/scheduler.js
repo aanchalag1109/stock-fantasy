@@ -31,9 +31,11 @@ const { withLock } = require('./services/contest-automation/job-lock');
 const { runSessionLifecycle } = require('./services/contest-automation/session-lifecycle.job');
 const { runLiveScores } = require('./services/contest-automation/live-scores.job');
 const { runContestResults } = require('./services/contest-automation/results.job');
+const { runBotAutoJoin } = require('./services/contest-automation/bot-auto-join.job');
 
 const CONTEST_JOBS = [
   { name: 'session-lifecycle', cron: '*/30 * * * * *', leaseMs: 5 * 60 * 1000, run: runSessionLifecycle },
+  { name: 'bot-auto-join', cron: '*/30 * * * * *', leaseMs: 5 * 60 * 1000, run: runBotAutoJoin },
   { name: 'live-scores', cron: '*/5 * * * *', leaseMs: 4 * 60 * 1000, run: runLiveScores }, // NEW IMPLEMENTATION — NODE.JS PROJECT: 5 min, as PHP
   { name: 'contest-results', cron: '*/2 * * * *', leaseMs: 10 * 60 * 1000, run: runContestResults },
 ];

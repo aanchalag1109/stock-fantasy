@@ -242,7 +242,10 @@ const getSettings = async (req, res) => {
     const settingsDocs = await Setting.find({});
     const settings = {};
     settingsDocs.forEach((s) => { settings[s.key] = s.value; });
-    return res.json({ settings });
+    const socialLinks = require('../services/social-links.service');
+    const support = await socialLinks.getSupportSettings();
+    const telegramLink = support.enabled && support.url ? support.url : null;
+    return res.json({ settings, telegram_support_link: telegramLink, support: { telegram: telegramLink } });
   } catch (err) {
     logger.error('getSettings error:', err.message);
     res.status(500).json({ success: false, message: 'Failed to fetch settings' });
