@@ -41,7 +41,16 @@ function winnersAt(spots) {
     if (spots <= 0) return 0;
     const t = contestType();
     if (t === 'h2h' || t === 'winner_takes_all') return 1;
-    if (t === 'multiplier') return Math.floor(spots / multiplierValue());
+    if (t === 'multiplier') {
+        const n = multiplierValue();
+        const fee = num('entry_fee');
+        if (fee <= 0) return Math.floor(spots / n);
+        const exact = Math.floor((spots * (100 - num('platform_fee'))) / (100 * n) + 1e-9);
+        const pool = getPrizePool();
+        const wholeNet = Math.max(0, Math.floor(pool + 1e-6));
+        const remaining = Math.max(0, wholeNet - exact * n * fee);
+        return (remaining >= 1 && exact + 1 <= spots) ? exact + 1 : exact;
+    }
     return Math.max(1, Math.floor(spots * num('winning_percentage') / 100));
 }
 function formatFloor() {
@@ -138,7 +147,40 @@ function regenerateAutoTiers() {
     document.getElementById('autoTotal').textContent = '0';
     if (pool <= 0 || winners <= 0) return;
     const cat = document.getElementById('category').value;
-    if (cat === 'equal' || isNewFormat()) { // H2H / WTA / Nx: winners share the pool equally
+    if (cat === 'multiplier' && num('entry_fee') > 0) {
+        const spots = num('participants');
+        const fee = num('entry_fee');
+        const n = multiplierValue();
+        const exact = Math.floor((spots * (100 - num('platform_fee'))) / (100 * n) + 1e-9);
+        const each = n * fee;
+        const wholeNet = Math.max(0, Math.floor(pool + 1e-6));
+        const exactPool = exact * each;
+        const remaining = Math.max(0, wholeNet - exactPool);
+        const hasRemaining = remaining >= 1 && exact + 1 <= spots;
+        const paidPool = hasRemaining ? exactPool + remaining : exactPool;
+        const hidden = [];
+        if (exact > 0) {
+            const pct = paidPool > 0 ? Math.round((exactPool / paidPool) * 100 * 10000) / 10000 : 0;
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td>Rank 1' + (exact > 1 ? '–' + exact : '') + '</td><td>' + exact + '</td><td>' + pct + '%</td><td class="fw-bold text-success">' + each + '</td><td>' + exactPool + '</td>';
+            tbody.appendChild(tr);
+            hidden.push({ label: exact === 1 ? 'Rank 1' : 'Rank 1 to ' + exact, rank_start: 1, rank_end: exact, winners: exact, percent: pct, prize: exactPool, per_winner: each });
+        }
+        if (hasRemaining) {
+            const nextRank = exact + 1;
+            const pct = paidPool > 0 ? Math.round((remaining / paidPool) * 100 * 10000) / 10000 : 0;
+            const note = 'Remaining pool after ' + n + 'x winners';
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td>Rank ' + nextRank + ' <span class="badge bg-info text-dark">' + note + '</span></td><td>1</td><td>' + pct + '%</td><td class="fw-bold text-success">' + remaining + '</td><td>' + remaining + '</td>';
+            tbody.appendChild(tr);
+            hidden.push({ label: 'Rank ' + nextRank + ' (Remaining Pool)', rank_start: nextRank, rank_end: nextRank, winners: 1, percent: pct, prize: remaining, per_winner: remaining, is_remaining_prize: true, note: note });
+        }
+        document.getElementById('autoTotal').textContent = paidPool;
+        document.getElementById('o_prizePool').textContent = paidPool.toFixed(0);
+        document.getElementById('prize_distribution_hidden').value = JSON.stringify(hidden);
+        return;
+    }
+    if (cat === 'equal' || isNewFormat()) { // H2H / WTA / free multiplier: winners share the pool equally
         const perWinner = Math.floor(pool / winners);
         const tr = document.createElement('tr');
         tr.innerHTML = '<td>Rank 1' + (winners > 1 ? '–' + winners : '') + '</td><td>' + winners + '</td><td>100%</td><td class="fw-bold text-success">' + perWinner + '</td><td>' + (perWinner * winners) + '</td>';
