@@ -2,7 +2,7 @@
 
 /**
  * NEW IMPLEMENTATION — NODE.JS PROJECT
- * Tests for Automated Bot Auto-Join (bot-auto-join.job.js).
+ * Tests for Gradual / Time-Paced Automated Bot Auto-Join (bot-auto-join.job.js).
  */
 
 const { test, describe, beforeEach } = require('node:test');
@@ -47,20 +47,14 @@ const query = (getRows, one) => {
 [[LeagueSession, 'sessions'], [Contest, 'contests'], [ContestEntry, 'entries'], [SavedBasket, 'baskets'], [User, 'users']].forEach(([M, name]) => {
   M.find = (f) => query(() => db[name].filter((d) => matches(d, f)));
   M.create = async (doc) => { const d = { _id: new ObjectId(), created_at: new Date(), ...doc }; db[name].push(d); return d; };
-  M.findOneAndUpdate = (f, u) => {
-    const run = async () => {
-      const d = db[name].find((x) => matches(x, f));
-      if (!d) return null;
-      Object.assign(d, u.$set || u);
-      return { ...d };
-    };
-    return { lean: run, then: (a, b) => run().then(a, b) };
-  };
+  M.updateOne = async (f, u) => { const d = db[name].find((x) => matches(x, f)); if (d) Object.assign(d, u.$set || u); return { matchedCount: d ? 1 : 0 }; };
 });
 
-describe('bot-auto-join.job', () => {
+describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
+  let startTime;
+
   beforeEach(() => {
-    const now = Date.now();
+    startTime = new Date(Date.now() + 30 * 60000); // starts at T+30m
     const sessionId = new ObjectId();
     db = {
       sessions: [{
@@ -68,7 +62,7 @@ describe('bot-auto-join.job', () => {
         name: 'Morning Session',
         status: 'upcoming',
         active: true,
-        start_time: new Date(now + 20 * 60000), // starts in 20 min
+        start_time: startTime,
         max_stocks: 3,
         assets: [
           { asset_symbol: 'RELIANCE', category_id: 'c1', category_name: 'Large Cap' },
@@ -83,40 +77,44 @@ describe('bot-auto-join.job', () => {
           league_session_id: sessionId,
           status: 'upcoming',
           category: 'mega',
-          participants: 10,
-          bot_count: 3,
-          bot_join_minutes_before: 30, // 20 min left < 30 min → should trigger now
-          bots_joined: false,
-        },
-        {
-          _id: new ObjectId(),
-          league_session_id: sessionId,
-          status: 'upcoming',
-          category: 'mega',
-          participants: 10,
-          bot_count: 2,
-          bot_join_minutes_before: 10, // 20 min left > 10 min → should NOT trigger yet
+          participants: 20,
+          bot_count: 10,
+          bot_join_minutes_before: 30,
           bots_joined: false,
         },
       ],
       entries: [],
       baskets: [],
       users: [
-        { _id: new ObjectId(), name: 'Bot 1', username: 'bot_1', is_test_user: true },
-        { _id: new ObjectId(), name: 'Bot 2', username: 'bot_2', is_test_user: true },
-        { _id: new ObjectId(), name: 'Bot 3', username: 'bot_3', is_test_user: true },
+        ...Array.from({ length: 12 }, (_, i) => ({
+          _id: new ObjectId(), name: `Bot ${i + 1}`, username: `bot_${i + 1}`, is_test_user: true,
+        })),
         { _id: new ObjectId(), name: 'Real User', username: 'real_user', is_test_user: false },
       ],
     };
   });
 
-  test('joins bot_count bots when trigger time is reached, respects spots, and never runs twice', async () => {
-    const res1 = await runBotAutoJoin(new Date());
-    assert.deepEqual(res1, { contests: 1, bots_joined: 3 });
-    assert.equal(db.entries.length, 3);
-    assert.equal(db.baskets.length, 3);
+  test('joins slowly when far from start, faster near start, and finishes all before start', async () => {
+    // 35 min before start → before trigger window → 0 bots
+    const before = await runBotAutoJoin(new Date(startTime.getTime() - 35 * 60000));
+    assert.deepEqual(before, { contests: 0, bots_joined: 0 });
+
+    // 25 min before start (far) → joins slowly (only 1 of 10 bots)
+    const early = await runBotAutoJoin(new Date(startTime.getTime() - 25 * 60000));
+    assert.equal(early.bots_joined, 1);
+    assert.equal(db.contests[0].bots_joined, false);
+
+    // 5 min before start (close) → accelerates (6 more bots → 7 total)
+    const mid = await runBotAutoJoin(new Date(startTime.getTime() - 5 * 60000));
+    assert.ok(mid.bots_joined > early.bots_joined, 'joins faster closer to start');
+    assert.equal(db.entries.length, 6);
+    assert.equal(db.contests[0].bots_joined, false);
+
+    // 30 sec before start → finishes remaining bots (4 more → 10/10) and marks bots_joined = true
+    const final = await runBotAutoJoin(new Date(startTime.getTime() - 30 * 1000));
+    assert.equal(final.bots_joined, 4);
+    assert.equal(db.entries.length, 10);
     assert.equal(db.contests[0].bots_joined, true);
-    assert.equal(db.contests[1].bots_joined, false);
 
     // Every entry belongs to a bot and has a 3-stock basket with alpha (2x) and beta (1.5x)
     const botIds = new Set(db.users.filter((u) => u.is_test_user).map((u) => String(u._id)));
@@ -128,8 +126,8 @@ describe('bot-auto-join.job', () => {
     });
 
     // Running again does not double-join
-    const res2 = await runBotAutoJoin(new Date());
-    assert.deepEqual(res2, { contests: 0, bots_joined: 0 });
-    assert.equal(db.entries.length, 3);
+    const after = await runBotAutoJoin(new Date(startTime.getTime() - 10 * 1000));
+    assert.deepEqual(after, { contests: 0, bots_joined: 0 });
+    assert.equal(db.entries.length, 10);
   });
 });

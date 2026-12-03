@@ -3,10 +3,12 @@
 /**
  * NEW IMPLEMENTATION — NODE.JS PROJECT
  *
- * Feature: Automated Bot Auto-Join
- * Purpose: Automatically join `bot_count` bots (users with `is_test_user: true`) into upcoming
- *          contests when `now >= bot_join_at` (or `session.start_time - bot_join_minutes_before`).
- *          Runs under a lease lock in `src/scheduler.js` alongside the other contest automation jobs.
+ * Feature: Automated Bot Auto-Join (Gradual / Time-Paced)
+ * Purpose: Gradually join `bot_count` bots (users with `is_test_user: true`) into upcoming
+ *          contests starting at `bot_join_at` (or `session.start_time - bot_join_minutes_before`).
+ *          - Joins slowly when there is plenty of time left before session start.
+ *          - Accelerates (quadratic curve) as `session.start_time` approaches.
+ *          - Finishes all remaining bots in the final minute before start, then marks `bots_joined: true`.
  */
 
 const LeagueSession = require('../../models/league-session.model');
@@ -18,10 +20,30 @@ const logger = require('../../config/logger');
 const { keysOf } = require('../../helpers/mobile-compat');
 const formats = require('../contest-formats');
 
+const FINAL_FLUSH_MS = 60 * 1000;
+
 function triggerTimeFor(contest, session) {
   if (contest.bot_join_at) return new Date(contest.bot_join_at);
   const mins = Number(contest.bot_join_minutes_before) > 0 ? Number(contest.bot_join_minutes_before) : 30;
   return new Date(new Date(session.start_time).getTime() - mins * 60000);
+}
+
+/**
+ * Computes how many bots should be in the contest by `now` (slow early on, faster near start).
+ */
+function targetBotCountAt(botCount, triggerAt, startTime, now) {
+  const total = Math.max(0, Math.floor(Number(botCount) || 0));
+  if (total === 0) return 0;
+  const startMs = new Date(startTime).getTime();
+  const triggerMs = new Date(triggerAt).getTime();
+  const nowMs = new Date(now).getTime();
+  if (nowMs < triggerMs) return 0;
+  if (startMs - nowMs <= FINAL_FLUSH_MS) return total;
+
+  const windowMs = Math.max(FINAL_FLUSH_MS, startMs - triggerMs);
+  const progress = Math.min(1, Math.max(0, (nowMs - triggerMs) / windowMs));
+  // Quadratic ease-in: slow at start, accelerating as start time nears
+  return Math.min(total, Math.max(1, Math.floor(total * progress * progress)));
 }
 
 function buildRandomBasketPayload(sessionAssets, maxStocks) {
@@ -74,14 +96,32 @@ function buildRandomBasketPayload(sessionAssets, maxStocks) {
   return { assets, multipliers };
 }
 
-async function joinBotsForContest(contest, session) {
+async function joinBotsForContest(contest, session, now, triggerAt) {
   const sessionAssets = Array.isArray(session.assets) ? session.assets.filter((a) => a && a.asset_symbol) : [];
-  if (!sessionAssets.length) return 0;
+  if (!sessionAssets.length) return { joined: 0, done: false };
+
+  const allBots = await User.find({ is_test_user: true }).select('_id old_id').lean();
+  if (!allBots.length) return { joined: 0, done: true };
+
+  const botKeySet = new Set();
+  allBots.forEach((b) => keysOf(b).forEach((k) => botKeySet.add(String(k))));
 
   const existing = await ContestEntry.find({ contest_id: { $in: keysOf(contest) } }).select('user_id').lean();
+  const botsAlreadyJoined = existing.filter((e) => botKeySet.has(String(e.user_id))).length;
   const spotsLeft = Math.max(0, (Number(contest.participants) || 0) - existing.length);
-  const toJoin = Math.min(Number(contest.bot_count) || 0, spotsLeft);
-  if (toJoin <= 0) return 0;
+  const botTarget = Number(contest.bot_count) || 0;
+  const remainingNeeded = Math.max(0, botTarget - botsAlreadyJoined);
+  const totalCanStillJoin = Math.min(remainingNeeded, spotsLeft);
+
+  if (totalCanStillJoin <= 0) {
+    return { joined: 0, done: true };
+  }
+
+  const desiredCumulative = targetBotCountAt(botTarget, triggerAt, session.start_time, now);
+  const toJoinNow = Math.min(totalCanStillJoin, Math.max(0, desiredCumulative - botsAlreadyJoined));
+  if (toJoinNow <= 0) {
+    return { joined: 0, done: false };
+  }
 
   const maxPerUser = formats.isNewFormat(contest) ? 1 : Math.max(1, Number(contest.max_entries_per_user) || 1);
   const userEntryCounts = new Map();
@@ -89,9 +129,6 @@ async function joinBotsForContest(contest, session) {
     const k = String(e.user_id);
     userEntryCounts.set(k, (userEntryCounts.get(k) || 0) + 1);
   });
-
-  const allBots = await User.find({ is_test_user: true }).select('_id old_id').lean();
-  if (!allBots.length) return 0;
 
   // Shuffle bots so different contests get different bot players
   const shuffled = allBots.slice();
@@ -104,7 +141,7 @@ async function joinBotsForContest(contest, session) {
   let joined = 0;
 
   for (const bot of shuffled) {
-    if (joined >= toJoin) break;
+    if (joined >= toJoinNow) break;
     const botKeys = keysOf(bot).map(String);
     const currentCount = botKeys.reduce((sum, k) => sum + (userEntryCounts.get(k) || 0), 0);
     if (currentCount >= maxPerUser) continue;
@@ -136,7 +173,8 @@ async function joinBotsForContest(contest, session) {
     joined += 1;
   }
 
-  return joined;
+  const done = (botsAlreadyJoined + joined >= botTarget) || (spotsLeft - joined <= 0);
+  return { joined, done };
 }
 
 async function runBotAutoJoin(now = new Date()) {
@@ -161,22 +199,18 @@ async function runBotAutoJoin(now = new Date()) {
       const triggerAt = triggerTimeFor(contest, session);
       if (now < triggerAt) continue;
 
-      const claimed = await Contest.findOneAndUpdate(
-        { _id: contest._id, bots_joined: { $ne: true } },
-        { $set: { bots_joined: true } },
-        { new: true },
-      ).lean();
-      if (!claimed) continue;
-
       try {
-        const added = await joinBotsForContest(claimed, session);
-        contestsProcessed += 1;
-        botsJoined += added;
-        if (added > 0) {
-          logger.info(`[bot-auto-join] Joined ${added} bots into contest ${claimed.old_id || claimed._id} (${session.name})`);
+        const { joined, done } = await joinBotsForContest(contest, session, now, triggerAt);
+        if (done) {
+          await Contest.updateOne({ _id: contest._id }, { $set: { bots_joined: true } });
+        }
+        if (joined > 0) {
+          contestsProcessed += 1;
+          botsJoined += joined;
+          logger.info(`[bot-auto-join] Joined ${joined} bots into contest ${contest.old_id || contest._id} (${session.name})${done ? ' [complete]' : ''}`);
         }
       } catch (err) {
-        logger.error(`[bot-auto-join] Contest ${claimed._id} failed: ${err.message}`);
+        logger.error(`[bot-auto-join] Contest ${contest._id} failed: ${err.message}`);
       }
     }
   }
@@ -184,4 +218,4 @@ async function runBotAutoJoin(now = new Date()) {
   return { contests: contestsProcessed, bots_joined: botsJoined };
 }
 
-module.exports = { runBotAutoJoin, triggerTimeFor, buildRandomBasketPayload };
+module.exports = { runBotAutoJoin, triggerTimeFor, targetBotCountAt, buildRandomBasketPayload };
