@@ -372,7 +372,13 @@ const getPaymentDetails = async (req, res) => {
       status: 'success',
       data: {
         usdt_wallet_address: usdt.usdt_wallet_address || '',
+        usdt_trc20_address: usdt.usdt_trc20_address || '',
+        usdt_bep20_address: usdt.usdt_bep20_address || '',
         usdt_network: network,
+        allowed_networks: usdt.allowed_networks,
+        ready_networks: usdt.ready_networks,
+        trc20: usdt.trc20,
+        bep20: usdt.bep20,
         upi_id: inr.upi_id,
         account_holder_name: inr.account_holder_name,
         account_number: inr.account_number,
@@ -398,11 +404,12 @@ const updatePaymentDetails = async (req, res) => {
     const user = await findByPublicId(User, userId);
     if (!user) return res.status(404).json({ status: 'error', message: 'User not found' });
     const payoutDetails = require('../services/payments/payout-details.service');
-    const address = String(req.body.usdt_wallet_address || '').trim();
+    const b = req.body || {};
+    const hasUsdt = Boolean(String(b.usdt_wallet_address || '').trim() || String(b.usdt_trc20_address || '').trim() || String(b.usdt_bep20_address || '').trim());
     const result = await payoutDetails.save(user, {
-      ...payoutDetails.partsFromInrForm(req.body),
-      ...(address ? { usdt: { usdt_wallet_address: address } } : {}),
-    }, req.body.otp);
+      ...payoutDetails.partsFromInrForm(b),
+      ...(hasUsdt ? { usdt: b } : {}),
+    }, b.otp);
     if (!result.ok) {
       const { ok, status, ...body } = result;
       return res.status(status).json({ status: 'error', ...body });

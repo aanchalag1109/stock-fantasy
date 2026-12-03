@@ -182,7 +182,7 @@ describe('saving and removing', () => {
     await bad('/payout-details/bank', { ...BANK, account_holder_name: '' }, 'account_holder_name');
     await bad('/payout-details/bank', { ...BANK, account_number_confirmation: '123456789013' }, 'account_number_confirmation');
     await bad('/payout-details/upi', { upi_id: 'asha' }, 'upi_id');
-    await bad('/payout-details/usdt', { usdt_wallet_address: EVM }, 'usdt_wallet_address');
+    await bad('/payout-details/usdt', { usdt_wallet_address: 'not-a-valid-address' }, 'usdt_wallet_address');
     assert.deepEqual(pd(), {});
     assert.equal((await post('/payout-details/bank', { ...BANK, otp: OTP })).status, 200);
   });
@@ -332,13 +332,15 @@ describe('USDT network', () => {
 describe('older endpoints', () => {
   beforeEach(reset);
 
-  test('POST /payment-details/update: OTP + network check; only USDT changes', async () => {
+  test('POST /payment-details/update: OTP + format check + dual USDT; only USDT changes', async () => {
     user().payment_details = { ...BANK };
-    let res = await save('/payment-details/update', { usdt_wallet_address: EVM });
+    let res = await save('/payment-details/update', { usdt_wallet_address: 'not-a-valid-address' });
     assert.deepEqual([res.status, res.body.status], [422, 'error']);
+    res = await save('/payment-details/update', { usdt_wallet_address: EVM });
+    assert.deepEqual([res.status, res.body.status, res.body.data.usdt_bep20_address], [200, 'success', EVM]);
     res = await save('/payment-details/update', { usdt_wallet_address: TRC });
     assert.deepEqual([res.status, res.body.status, res.body.data.usdt_network], [200, 'success', 'TRC20']);
-    assert.deepEqual([pd().usdt_wallet_address, pd().account_number], [TRC, '123456789012']);
+    assert.deepEqual([pd().usdt_trc20_address, pd().usdt_bep20_address, pd().account_number], [TRC, EVM, '123456789012']);
   });
 
   test('the auth controller pair: masked, OTP, numeric ids', async () => {
@@ -412,5 +414,34 @@ describe('dual TRC20 & BEP20 USDT addresses + Admin BOTH setting', () => {
     db.settings.usdt_withdrawal_network = 'BEP20';
     const blocked = await withdraw({ currency: 'USDT', probcoins: '1000', usdt_network: 'TRC20' });
     assert.equal(blocked.status, 400);
+  });
+
+  test('user can ALWAYS save both TRC20 & BEP20 addresses even when admin allows only one network', async () => {
+    db.settings.usdt_withdrawal_network = 'TRC20';
+
+    // Save BEP20 via single-field usdt_wallet_address (without usdt_network) while Admin is TRC20-only
+    const savedBep = await save('/payout-details/usdt', { usdt_wallet_address: EVM });
+    assert.equal(savedBep.status, 200, savedBep.text);
+    assert.equal(savedBep.body.usdt.usdt_bep20_address, EVM);
+    assert.deepEqual(savedBep.body.usdt.allowed_networks, ['TRC20']);
+
+    // Save TRC20 as well via /payment-details/update
+    const savedTrc = await save('/payment-details/update', { usdt_trc20_address: TRC });
+    assert.equal(savedTrc.status, 200, savedTrc.text);
+    assert.equal(savedTrc.body.data.usdt_trc20_address, TRC);
+    assert.equal(savedTrc.body.data.usdt_bep20_address, EVM);
+
+    // Withdrawal with Admin = TRC20 only → uses TRC20, blocks BEP20
+    const wBlocked = await withdraw({ currency: 'USDT', probcoins: '1000', usdt_network: 'BEP20' });
+    assert.equal(wBlocked.status, 400);
+    const wOk = await withdraw({ currency: 'USDT', probcoins: '1000' });
+    assert.equal(wOk.status, 200, wOk.text);
+    assert.deepEqual([wOk.body.withdrawal.usdt_network, wOk.body.withdrawal.usdt_wallet_address], ['TRC20', TRC]);
+
+    // Admin switches to BOTH → user sees both and chooses
+    db.settings.usdt_withdrawal_network = 'BOTH';
+    const d = await details();
+    assert.deepEqual(d.usdt.allowed_networks, ['TRC20', 'BEP20']);
+    assert.deepEqual(d.usdt.ready_networks, ['TRC20', 'BEP20']);
   });
 });

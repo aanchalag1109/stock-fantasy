@@ -279,7 +279,10 @@ function checkUsdt(b, networkSetting) {
   if (hasLegacy || (!hasTrc && !hasBep)) {
     const address = clean(b.usdt_wallet_address);
     const requestedNet = clean(b.usdt_network || b.network).toUpperCase();
-    const targetNet = requestedNet || (allowed.length === 1 ? allowed[0] : (/^T/.test(address) ? 'TRC20' : 'BEP20'));
+    const detectedNet = /^T/.test(address)
+      ? 'TRC20'
+      : (/^0x/i.test(address) ? (allowed.length === 1 && allowed[0] === 'ERC20' ? 'ERC20' : 'BEP20') : '');
+    const targetNet = requestedNet || detectedNet || allowed[0];
     if (requestedNet && !['TRC20', 'BEP20', 'ERC20'].includes(requestedNet)) {
       errors.usdt_network = 'USDT network must be TRC20, BEP20, or ERC20.';
     } else {

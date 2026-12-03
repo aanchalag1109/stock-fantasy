@@ -457,8 +457,22 @@ const getPaymentDetails = async (req, res) => {
     const details = (user && user.payment_details) || {};
     // NEW IMPLEMENTATION — NODE.JS PROJECT: the network withdrawals are paid on (was always 'BEP20')
     const network = await depositWithdrawalSettings.getWithdrawalNetwork();
-    const address = details.usdt_wallet_address || '';
-    return res.json({ status: 'success', data: { usdt_wallet_address: address, usdt_network: network, problem: address ? payoutDetails.usdtProblem(details, network) : null } });
+    const { usdt } = payoutDetails.publicDetails(details, network);
+    const address = usdt.usdt_wallet_address || '';
+    return res.json({
+      status: 'success',
+      data: {
+        usdt_wallet_address: address,
+        usdt_trc20_address: usdt.usdt_trc20_address || '',
+        usdt_bep20_address: usdt.usdt_bep20_address || '',
+        usdt_network: network,
+        allowed_networks: usdt.allowed_networks,
+        ready_networks: usdt.ready_networks,
+        trc20: usdt.trc20,
+        bep20: usdt.bep20,
+        problem: usdt.problem,
+      },
+    });
   } catch (err) {
     return res.status(500).json({ status: 'error', message: 'Failed to fetch payment details' });
   }
@@ -474,14 +488,32 @@ const updatePaymentDetails = async (req, res) => {
         errors: { user_id: ['The selected user id is invalid.'] },
       });
     }
-    // NEW IMPLEMENTATION — NODE.JS PROJECT: address checked against the admin's network; OTP required
-    const address = String(req.body.usdt_wallet_address || '').trim();
-    const result = await payoutDetails.save(user, { usdt: address ? { usdt_wallet_address: address } : null }, req.body.otp);
+    // NEW IMPLEMENTATION — NODE.JS PROJECT: supports TRC20 & BEP20 saving regardless of admin withdrawal network; OTP required
+    const b = req.body || {};
+    const address = String(b.usdt_wallet_address || '').trim();
+    const trc = String(b.usdt_trc20_address || '').trim();
+    const bep = String(b.usdt_bep20_address || '').trim();
+    const hasUsdt = Boolean(address || trc || bep);
+    const result = await payoutDetails.save(user, { usdt: hasUsdt ? b : null }, b.otp);
     if (!result.ok) {
       const { ok, status, ...body } = result;
       return res.status(status).json({ status: 'error', ...body });
     }
-    return res.json({ status: 'success', message: 'USDT wallet details updated successfully', data: { usdt_wallet_address: address, usdt_network: result.details.usdt.network } });
+    const { usdt } = result.details;
+    return res.json({
+      status: 'success',
+      message: 'USDT wallet details updated successfully',
+      data: {
+        usdt_wallet_address: usdt.usdt_wallet_address || '',
+        usdt_trc20_address: usdt.usdt_trc20_address || '',
+        usdt_bep20_address: usdt.usdt_bep20_address || '',
+        usdt_network: usdt.network,
+        allowed_networks: usdt.allowed_networks,
+        ready_networks: usdt.ready_networks,
+        trc20: usdt.trc20,
+        bep20: usdt.bep20,
+      },
+    });
   } catch (err) {
     return res.status(500).json({ status: 'error', message: 'Failed to update payment details' });
   }
