@@ -190,7 +190,7 @@ async function runBotAutoJoin(now = new Date()) {
   for (const session of sessions) {
     const contests = await Contest.find({
       league_session_id: { $in: keysOf(session) },
-      status: 'upcoming',
+      status: { $in: ['upcoming', 'active'] },
       bot_count: { $gt: 0 },
       bots_joined: { $ne: true },
     }).lean();
