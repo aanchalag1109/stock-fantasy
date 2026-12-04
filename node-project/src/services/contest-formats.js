@@ -159,10 +159,34 @@ function payablePool(contest, joined, prizePool) {
   return breakdown.paidPool;
 }
 
+function fixedDistributionWinners(contest) {
+  let dist = contest && contest.prize_distribution;
+  if (typeof dist === 'string') {
+    try { dist = JSON.parse(dist); } catch (_) { dist = []; }
+  }
+  if (!Array.isArray(dist) || !dist.length) return 0;
+  return dist.reduce((sum, tier) => {
+    if (!tier || typeof tier !== 'object') return sum;
+    const w = parseInt(tier.winners != null ? tier.winners : tier.winners_count, 10);
+    if (Number.isFinite(w) && w > 0) return sum + w;
+    const start = parseInt(tier.rank_start, 10);
+    const end = parseInt(tier.rank_end, 10);
+    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return sum + (end - start + 1);
+    const label = String(tier.label || tier.rank || tier.rank_label || '');
+    const m = label.match(/(\d+)\s*(?:-|to)\s*(\d+)/i);
+    if (m) return sum + Math.max(1, Number(m[2]) - Number(m[1]) + 1);
+    return sum + 1;
+  }, 0);
+}
+
 function winnersFor(contest, joined, fallbackPct = 30) {
+  const format = formatOf(contest);
+  if (FORMATS[format].fixedPool) {
+    const fixed = fixedDistributionWinners(contest);
+    if (fixed > 0) return fixed;
+  }
   const count = Math.max(0, Math.floor(Number(joined) || 0));
   if (!count) return 0;
-  const format = formatOf(contest);
   if (FORMATS[format].singleWinner) return 1;
   if (format === 'multiplier') return multiplierWinners(contest, count);
   const raw = contest && contest.winning_percentage;

@@ -47,6 +47,16 @@ describe('contest formats', () => {
     assert.equal(formats.winnersFor({ category: 'mega', winning_percentage: 30 }, 10), 3, 'existing rule unchanged');
     assert.equal(formats.winnersFor({ category: 'mega' }, 10, 50), 5, 'fallback % when unset');
     assert.equal(formats.winnersFor({ category: 'mega', winning_percentage: 30 }, 0), 0);
+    assert.equal(formats.winnersFor({
+      category: 'guaranteed',
+      winning_percentage: 25,
+      prize_distribution: [{ rank_start: 1, rank_end: 1, winners_count: 1 }, { rank_start: 2, rank_end: 15, winners_count: 14 }],
+    }, 29), 15, 'guaranteed always uses admin prize_distribution winners');
+    assert.equal(formats.winnersFor({
+      category: 'practice',
+      winning_percentage: 25,
+      prize_distribution: JSON.stringify([{ label: 'Rank 1', winners: 1 }, { label: 'Rank 2-10', winners: 9 }]),
+    }, 5), 10, 'practice always uses admin prize_distribution winners');
   });
 
   test('minimum players: legacy 10, format floors, admin value never below the floor', () => {
