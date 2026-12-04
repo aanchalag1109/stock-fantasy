@@ -37,7 +37,7 @@ const { ObjectId } = mongoose.Types;
 
 const TRC = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const EVM = '0x55d398326f99059fF775485246999027B3197955';
-const BANK = { account_holder_name: 'Asha Rao', account_number: '123456789012', ifsc_code: 'hdfc0001234', bank_name: 'HDFC' };
+const BANK = { account_holder_name: 'Asha Rao', account_number: '123456789012', ifsc_code: 'hdfc0001234', bank_name: 'HDFC', phone_number: '9876543210' };
 
 // ─── In-memory store ─────────────────────────────────────────────────────────
 
@@ -124,7 +124,7 @@ describe('saving and removing', () => {
     res = await save('/payout-details/usdt', { usdt_wallet_address: TRC });
     assert.equal(res.status, 200, res.text);
     assert.deepEqual(res.body.inr.methods, ['BANK', 'UPI']);
-    assert.deepEqual(res.body.inr.bank, { account_holder_name: 'Asha Rao', account_number_masked: '••••••••9012', ifsc_code: 'HDFC0001234', bank_name: 'HDFC' });
+    assert.deepEqual(res.body.inr.bank, { account_holder_name: 'Asha Rao', account_number_masked: '••••••••9012', ifsc_code: 'HDFC0001234', bank_name: 'HDFC', phone_number: '9876543210' });
     assert.deepEqual(res.body.inr.upi, { upi_id: 'asha@okhdfc', name: 'Asha R' });
     assert.equal(res.body.usdt.ready, true);
     assert.equal(res.body.usdt.usdt_wallet_address, TRC);
@@ -147,12 +147,15 @@ describe('saving and removing', () => {
     assert.equal((await post('/payout-details/remove', { type: 'card' })).status, 400);
   });
 
-  test('the older form saves what it is given and keeps the rest; a masked account number is refused', async () => {
-    user().payment_details = { ...BANK };
-    let res = await save('/payout-details/inr', { upi_id: 'asha@okhdfc', account_holder_name: 'Asha' });
+  test('the INR form requires all 6 fields (holder, bank, account, IFSC, phone, UPI); a masked account number is refused', async () => {
+    let res = await post('/payout-details/inr', { ...BANK, otp: OTP });
+    assert.deepEqual([res.status, Boolean(res.body.errors.upi_id)], [422, true]);
+    res = await post('/payout-details/inr', { upi_id: 'asha@okhdfc', account_holder_name: 'Asha', otp: OTP });
+    assert.deepEqual([res.status, Boolean(res.body.errors.bank_name), Boolean(res.body.errors.phone_number)], [422, true, true]);
+    res = await save('/payout-details/inr', { ...BANK, upi_id: 'asha@okhdfc' });
     assert.equal(res.status, 200, res.text);
-    assert.deepEqual([pd().account_number, pd().account_holder_name, pd().upi_id, pd().upi_holder_name], ['123456789012', 'Asha Rao', 'asha@okhdfc', 'Asha']);
-    res = await post('/payout-details/inr', { ...BANK, account_number: '••••••••9012' });
+    assert.deepEqual([pd().account_number, pd().account_holder_name, pd().bank_name, pd().phone_number, pd().upi_id], ['123456789012', 'Asha Rao', 'HDFC', '9876543210', 'asha@okhdfc']);
+    res = await post('/payout-details/inr', { ...BANK, upi_id: 'asha@okhdfc', account_number: '••••••••9012' });
     assert.deepEqual([res.status, Boolean(res.body.errors.account_number)], [422, true]);
     assert.equal((await post('/payout-details/inr', {})).status, 422);
   });
@@ -192,7 +195,7 @@ describe('OTP', () => {
   beforeEach(reset);
   const everyChange = [
     ['/payout-details/bank', BANK], ['/payout-details/upi', { upi_id: 'xyz@okhdfc' }], ['/payout-details/usdt', { usdt_wallet_address: TRC }],
-    ['/payout-details/inr', { upi_id: 'xyz@okhdfc' }], ['/payout-details/remove', { type: 'bank' }],
+    ['/payout-details/inr', { ...BANK, upi_id: 'xyz@okhdfc' }], ['/payout-details/remove', { type: 'bank' }],
     ['/payment-details/update', { usdt_wallet_address: TRC }], ['/payment-details/update', { usdt_wallet_address: '' }],
   ];
 
@@ -354,12 +357,12 @@ describe('older endpoints', () => {
     const ids = { params: { user_id: '41', userId: '41', id: '41' }, query: { user_id: '41' } };
     const got = await call(auth.getPaymentDetails, ids);
     assert.deepEqual([got.code, got.body.data.account_number], [200, '••••••••9012']);
-    const denied = await call(auth.updatePaymentDetails, { ...ids, body: { user_id: '41', upi_id: 'xyz@okhdfc' } });
+    const denied = await call(auth.updatePaymentDetails, { ...ids, body: { user_id: '41', ...BANK, upi_id: 'xyz@okhdfc' } });
     assert.deepEqual([denied.code, denied.body.otp_required], [403, true]);
     await sendOtp();
-    const saved = await call(auth.updatePaymentDetails, { ...ids, body: { user_id: '41', upi_id: 'xyz@okhdfc', otp: OTP } });
+    const saved = await call(auth.updatePaymentDetails, { ...ids, body: { user_id: '41', ...BANK, upi_id: 'xyz@okhdfc', otp: OTP } });
     assert.equal(saved.code, 200);
-    assert.deepEqual([pd().upi_id, pd().account_number], ['xyz@okhdfc', '123456789012']);
+    assert.deepEqual([pd().upi_id, pd().account_number, pd().phone_number], ['xyz@okhdfc', '123456789012', '9876543210']);
   });
 });
 

@@ -384,6 +384,7 @@ const getPaymentDetails = async (req, res) => {
         account_number: inr.account_number,
         bank_name: inr.bank_name,
         ifsc_code: inr.ifsc_code,
+        phone_number: inr.phone_number,
       },
     });
   } catch (err) {

@@ -144,8 +144,9 @@ function inrDestinations(details) {
   const account = clean(d.account_number);
   const ifsc = clean(d.ifsc_code).toUpperCase();
   const holder = clean(d.account_holder_name);
+  const phone = clean(d.phone_number);
   if (account && ifsc && holder) {
-    out.BANK = { method: 'BANK', account_holder_name: holder, account_number: account, ifsc_code: ifsc, bank_name: clean(d.bank_name) || null };
+    out.BANK = { method: 'BANK', account_holder_name: holder, account_number: account, ifsc_code: ifsc, bank_name: clean(d.bank_name) || null, phone_number: phone || null };
   }
   const upi = clean(d.upi_id);
   // Saved before UPI had its own name: the shared name belongs to UPI when there is no bank account.
@@ -194,7 +195,7 @@ function publicDetails(details, networkSetting) {
     inr: {
       ready: METHODS.some((m) => saved[m]),
       methods: METHODS.filter((m) => saved[m]),
-      bank: saved.BANK ? { account_holder_name: saved.BANK.account_holder_name, account_number_masked: maskAccount(saved.BANK.account_number), ifsc_code: saved.BANK.ifsc_code, bank_name: saved.BANK.bank_name } : null,
+      bank: saved.BANK ? { account_holder_name: saved.BANK.account_holder_name, account_number_masked: maskAccount(saved.BANK.account_number), ifsc_code: saved.BANK.ifsc_code, bank_name: saved.BANK.bank_name, phone_number: saved.BANK.phone_number } : null,
       upi: saved.UPI ? { upi_id: saved.UPI.upi_id, name: saved.UPI.account_holder_name } : null,
       // older app builds
       upi_id: clean(d.upi_id) || null,
@@ -202,6 +203,7 @@ function publicDetails(details, networkSetting) {
       account_number: maskAccount(d.account_number),
       ifsc_code: clean(d.ifsc_code) || null,
       bank_name: clean(d.bank_name) || null,
+      phone_number: clean(d.phone_number) || null,
     },
     usdt: {
       ready: readyNetworks.length > 0,
@@ -226,13 +228,17 @@ function checkBank(b) {
   const account = clean(b.account_number);
   const ifsc = clean(b.ifsc_code).toUpperCase();
   const bank = clean(b.bank_name);
+  const rawPhone = clean(b.phone_number !== undefined ? b.phone_number : (b.linked_phone !== undefined ? b.linked_phone : b.linked_phone_number));
+  const phone = rawPhone.replace(/[\s-]+/g, '');
   if (!holder) errors.account_holder_name = 'Enter the account holder name.';
   else if (holder.length > 100) errors.account_holder_name = 'Name is too long.';
+  if (!bank) errors.bank_name = 'Enter the bank name.';
+  else if (bank.length > 100) errors.bank_name = 'Bank name is too long.';
   if (!/^\d{6,20}$/.test(account)) errors.account_number = 'Account number must be 6–20 digits.';
   else if (b.account_number_confirmation !== undefined && clean(b.account_number_confirmation) !== account) errors.account_number_confirmation = 'Account numbers do not match.';
   if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) errors.ifsc_code = 'Enter a valid IFSC code, e.g. HDFC0001234.';
-  if (bank.length > 100) errors.bank_name = 'Bank name is too long.';
-  return { errors, set: { account_holder_name: holder, account_number: account, ifsc_code: ifsc, bank_name: bank || null } };
+  if (!/^\+?\d{10,15}$/.test(phone)) errors.phone_number = 'Enter a valid linked phone number (10–15 digits).';
+  return { errors, set: { account_holder_name: holder, account_number: account, ifsc_code: ifsc, bank_name: bank, phone_number: phone } };
 }
 function checkUpi(b, current) {
   const errors = {};
@@ -300,7 +306,7 @@ function checkUsdt(b, networkSetting) {
   return { errors, set };
 }
 const EMPTY = {
-  bank: { account_holder_name: null, account_number: null, ifsc_code: null, bank_name: null },
+  bank: { account_holder_name: null, account_number: null, ifsc_code: null, bank_name: null, phone_number: null },
   upi: { upi_id: null, upi_holder_name: null },
   usdt: { usdt_wallet_address: '', usdt_trc20_address: '', usdt_bep20_address: '', usdt_saved_network: null },
 };
@@ -349,13 +355,17 @@ async function save(user, parts, otp) {
   return { ok: true, details: publicDetails({ ...current, ...set }, network) };
 }
 
-/** The older POST /payout-details/inr body: UPI and / or bank in one form. */
+/** The INR Bank + UPI form: when any INR field is provided, all 6 fields (holder, bank, account, IFSC, phone, UPI) are mandatory. */
 function partsFromInrForm(body) {
-  const upi = clean(body.upi_id);
-  const bank = clean(body.account_number) || clean(body.ifsc_code);
+  const b = body || {};
+  const hasAnyInr = [
+    b.upi_id, b.account_holder_name, b.bank_name, b.account_number, b.ifsc_code,
+    b.phone_number, b.linked_phone, b.linked_phone_number,
+  ].some((v) => clean(v) !== '');
+  if (!hasAnyInr) return {};
   return {
-    ...(upi ? { upi: { upi_id: upi, name: body.account_holder_name } } : {}),
-    ...(bank ? { bank: body } : {}),
+    bank: b,
+    upi: { upi_id: b.upi_id, name: b.account_holder_name },
   };
 }
 

@@ -574,9 +574,20 @@ const banners = async (req, res) => {
   }
 };
 
+const MARKET_ALIASES = {
+  indian: 'indian_stock', india: 'indian_stock', indian_stock: 'indian_stock', nse: 'indian_stock', bse: 'indian_stock',
+  us: 'us_stock', usa: 'us_stock', us_stock: 'us_stock', nasdaq: 'us_stock', nyse: 'us_stock',
+  crypto: 'crypto', cryptocurrency: 'crypto',
+};
+
 const upcomingSessions = async (req, res) => {
   try {
-    const sessions = await LeagueSession.find({ status: 'upcoming' }).sort({ start_time: 1 }).lean();
+    const rawFilter = String((req.query && (req.query.market || req.query.market_type)) || '').trim().toLowerCase();
+    const wantedMarket = rawFilter && rawFilter !== 'all' ? (MARKET_ALIASES[rawFilter] || rawFilter) : '';
+    let sessions = await LeagueSession.find({ status: 'upcoming' }).sort({ start_time: 1 }).lean();
+    if (wantedMarket) {
+      sessions = sessions.filter((session) => sessionMarkets.marketOfSession(session) === wantedMarket);
+    }
     const sessionKeys = sessions.flatMap(keysOf);
     const contests = sessionKeys.length
       ? await Contest.find({ league_session_id: { $in: sessionKeys } }).select('league_session_id prize_pool').lean()
