@@ -4,6 +4,9 @@ const transactionSchema = new mongoose.Schema({
   old_id: { type: Number, index: true },
   user_id: { type: mongoose.Schema.Types.Mixed, required: true, index: true },
   contest_id: { type: mongoose.Schema.Types.Mixed, default: null, index: true },
+  entry_id: { type: mongoose.Schema.Types.Mixed, default: null },
+  basket_id: { type: mongoose.Schema.Types.Mixed, default: null },
+  basket_serial_no: { type: String, default: null },
   type: { 
     type: String, 
     // NEW IMPLEMENTATION — NODE.JS PROJECT: 'refund' (as PHP) — withdrawal rejections and contest /

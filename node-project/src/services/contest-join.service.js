@@ -199,6 +199,9 @@ async function joinContest({ userRef, contestRef, basketIds, clientEntryFee }) {
       await Transaction.create({
         user_id: user._id,
         contest_id: contest._id,
+        entry_id: entry._id,
+        basket_id: basket._id,
+        basket_serial_no: basket.serial_no || null,
         type: 'contest_entry',
         amount: fee,
         status: 'success',

@@ -1579,16 +1579,25 @@ const getUserTransactions = async (req, res) => {
     for (const row of rows) {
       let contest = null;
       let contestId = row.contest_id;
-      let entryId = null;
-      if (!contestId && row.transaction_id) {
-        const match = String(row.transaction_id).match(/CONTEST_(\d+)_ENTRY_(\d+)/);
-        if (match) {
-          contestId = Number(match[1]);
-          entryId = Number(match[2]);
+      let entryId = row.entry_id || null;
+      if (row.transaction_id) {
+        const legacyMatch = String(row.transaction_id).match(/CONTEST_(\d+)_ENTRY_(\d+)/);
+        const entryMatch = !legacyMatch && String(row.transaction_id).match(/^ENTRY_([^_]+)_([^_]+)_/);
+        if (legacyMatch) {
+          if (!contestId) contestId = Number(legacyMatch[1]);
+          if (!entryId) entryId = Number(legacyMatch[2]);
+        } else if (entryMatch) {
+          if (!contestId) contestId = /^\d+$/.test(entryMatch[1]) ? Number(entryMatch[1]) : entryMatch[1];
+          if (!entryId) entryId = /^\d+$/.test(entryMatch[2]) ? Number(entryMatch[2]) : entryMatch[2];
         }
       }
+      if (!entryId && row.description) {
+        const descMatch = String(row.description).match(/\bentry\s+([0-9a-fA-F]{24}|\d+)/i);
+        if (descMatch) entryId = /^\d+$/.test(descMatch[1]) ? Number(descMatch[1]) : descMatch[1];
+      }
       let contestName = null;
-      let basketSerial = null;
+      let basketId = row.basket_id || null;
+      let basketSerial = row.basket_serial_no || null;
       if (contestId) {
         contest = await findByPublicId(Contest, contestId);
         if (!contest && contestId && String(contestId).length === 24) contest = await Contest.findById(contestId);
@@ -1596,12 +1605,25 @@ const getUserTransactions = async (req, res) => {
           const session = await findByPublicId(LeagueSession, contest.league_session_id);
           contestName = session ? session.name : null;
         }
-        const entry = entryId
-          ? await findByPublicId(ContestEntry, entryId)
-          : await ContestEntry.findOne({ contest_id: contest ? contest._id : contestId, user_id: { $in: keysOf(user) } });
-        if (entry) {
-          const basket = await findByPublicId(SavedBasket, entry.basket_id);
-          basketSerial = basket ? basket.serial_no : null;
+        if (!basketSerial || !basketId) {
+          if (basketId) {
+            const basket = await findByPublicId(SavedBasket, basketId);
+            if (basket) {
+              basketId = publicId(basket);
+              if (!basketSerial) basketSerial = basket.serial_no || null;
+            }
+          } else {
+            const entry = entryId
+              ? await findByPublicId(ContestEntry, entryId)
+              : await ContestEntry.findOne({ contest_id: contest ? contest._id : contestId, user_id: { $in: keysOf(user) } });
+            if (entry) {
+              const basket = await findByPublicId(SavedBasket, entry.basket_id);
+              basketId = basket ? publicId(basket) : entry.basket_id;
+              basketSerial = basket ? basket.serial_no : null;
+            }
+          }
+        } else if (typeof basketId === 'object') {
+          basketId = String(basketId);
         }
       }
       transactions.push({
@@ -1616,6 +1638,7 @@ const getUserTransactions = async (req, res) => {
         created_at: sqlDate(row.created_at),
         updated_at: sqlDate(row.updated_at),
         contest_name: contestName,
+        basket_id: basketId,
         basket_serial_no: basketSerial,
         // NEW IMPLEMENTATION — NODE.JS PROJECT: amounts are ProbCoins — unit, "50 ProbCoins" label and,
         // for INR/USDT purchases and withdrawals, the real-money side ("₹500" / "5 USDT")

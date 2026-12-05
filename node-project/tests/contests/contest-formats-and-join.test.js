@@ -389,4 +389,22 @@ describe('auto-create on full', () => {
     assert.equal(await createNextIfFull(contest._id), null);
     assert.equal(db.Contest.length, 1);
   });
+
+  test('bulk-join stores distinct entry_id, basket_id, and basket_serial_no on each Transaction', async () => {
+    reset({ category: 'mega', participants: 10, maxEntries: 5, fee: 50 });
+    const p = player(200, 0);
+    const b1Id = new ObjectId();
+    const b2Id = new ObjectId();
+    db.SavedBasket.push(
+      { _id: b1Id, user_id: p.user._id, is_standalone: true, serial_no: 'B1', assets: [] },
+      { _id: b2Id, user_id: p.user._id, is_standalone: true, serial_no: 'B2', assets: [] },
+    );
+    const res = await joinContest({ userRef: String(p.user._id), contestRef: String(contest._id), basketIds: [String(b1Id), String(b2Id)] });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success_count, 2);
+    assert.equal(db.Transaction.length, 2);
+    assert.deepEqual(db.Transaction.map((t) => t.basket_serial_no), ['B1', 'B2']);
+    assert.deepEqual(db.Transaction.map((t) => String(t.basket_id)), [String(b1Id), String(b2Id)]);
+    assert.ok(db.Transaction.every((t) => t.entry_id != null));
+  });
 });

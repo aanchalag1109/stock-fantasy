@@ -64,14 +64,22 @@ const getUserTransactions = async (req, res) => {
     // Enrich with contest_name and basket_serial_no
     const enriched = await Promise.all(transactions.map(async (tx) => {
       let contestId = tx.contest_id;
-      let entryId = null;
+      let entryId = tx.entry_id || null;
 
-      if (!contestId && tx.transaction_id) {
-        const match = tx.transaction_id.match(/CONTEST_(\w+)_ENTRY_(\w+)/);
-        if (match) {
-          contestId = match[1];
-          entryId = match[2];
+      if (tx.transaction_id) {
+        const legacyMatch = tx.transaction_id.match(/CONTEST_(\w+)_ENTRY_(\w+)/);
+        const entryMatch = !legacyMatch && tx.transaction_id.match(/^ENTRY_([^_]+)_([^_]+)_/);
+        if (legacyMatch) {
+          if (!contestId) contestId = legacyMatch[1];
+          if (!entryId) entryId = legacyMatch[2];
+        } else if (entryMatch) {
+          if (!contestId) contestId = entryMatch[1];
+          if (!entryId) entryId = entryMatch[2];
         }
+      }
+      if (!entryId && tx.description) {
+        const descMatch = String(tx.description).match(/\bentry\s+([0-9a-fA-F]{24}|\d+)/i);
+        if (descMatch) entryId = descMatch[1];
       }
 
       if (contestId) {
@@ -82,18 +90,23 @@ const getUserTransactions = async (req, res) => {
 
         tx.contest_name = contest?.league_session_id?.name || null;
 
-        let entry = null;
-        if (entryId) {
-          entry = await ContestEntry.findById(entryId).populate({ path: 'basket_id', select: 'serial_no', model: 'SavedBasket' }).lean();
-        } else {
-          entry = await ContestEntry.findOne({ contest_id: contestId, user_id: userId })
-            .populate({ path: 'basket_id', select: 'serial_no', model: 'SavedBasket' })
-            .lean();
+        if (!tx.basket_serial_no) {
+          let entry = null;
+          if (entryId) {
+            entry = /^[0-9a-fA-F]{24}$/.test(String(entryId))
+              ? await ContestEntry.findById(entryId).populate({ path: 'basket_id', select: 'serial_no', model: 'SavedBasket' }).lean()
+              : await ContestEntry.findOne({ old_id: Number(entryId) }).populate({ path: 'basket_id', select: 'serial_no', model: 'SavedBasket' }).lean();
+          } else {
+            entry = await ContestEntry.findOne({ contest_id: contestId, user_id: userId })
+              .populate({ path: 'basket_id', select: 'serial_no', model: 'SavedBasket' })
+              .lean();
+          }
+          tx.basket_id = tx.basket_id || entry?.basket_id?._id || null;
+          tx.basket_serial_no = entry?.basket_id?.serial_no || null;
         }
-        tx.basket_serial_no = entry?.basket_id?.serial_no || null;
       } else {
         tx.contest_name = null;
-        tx.basket_serial_no = null;
+        tx.basket_serial_no = tx.basket_serial_no || null;
       }
 
       // NEW IMPLEMENTATION — NODE.JS PROJECT: amounts are ProbCoins (unit, label, real-money side if any)
