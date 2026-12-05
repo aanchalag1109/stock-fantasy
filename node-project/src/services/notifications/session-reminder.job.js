@@ -84,7 +84,12 @@ async function runSessionReminders(now = new Date()) {
         user,
         dedupeKey: keyFor(user),
         params: { sessionName: session.name, startTime: start, minutesLeft: Math.max(1, Math.round(minutesLeft)) },
-        data: { screen: 'session', session_id: publicId(session), reminder_minutes: offset },
+        data: {
+          screen: 'session',
+          session_id: publicId(session),
+          ...(session.name ? { session_name: session.name } : {}),
+          reminder_minutes: offset,
+        },
       });
       queued += 1;
     }
