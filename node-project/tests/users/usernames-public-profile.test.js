@@ -88,6 +88,7 @@ const hydrate = (d) => {
   };
 });
 ContestEntry.countDocuments = async (f) => db.entries.filter((e) => matches(e, f)).length;
+ContestEntry.find = (f) => query(() => db.entries.filter((e) => matches(e, f)).map(hydrate));
 Notification.countDocuments = async () => 0;
 
 const api = (path, body) => request(app).post(`/api/v1${path}`).send(body);
@@ -169,24 +170,39 @@ describe('signup, edit username, check-username, and public profile', () => {
       created_at: new Date('2026-01-01T00:00:00Z'),
     });
     db.entries.push(
-      { _id: new ObjectId(), user_id: uId, prize_amount: 100 },
-      { _id: new ObjectId(), user_id: 42, prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, session_id: 's1', prize_amount: 100 },
+      { _id: new ObjectId(), user_id: 42, session_id: 's2', prize_amount: 0 },
     );
 
-    const res = await request(app).get('/api/v1/public-profile/kapil_sanghavi');
+    const res = await request(app).get('/api/v1/profile/public/kapil_sanghavi');
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.profile.username, 'kapil_sanghavi');
     assert.equal(res.body.profile.name, 'Kapil Sanghavi');
     assert.equal(res.body.profile.contests_joined, 2);
+    assert.equal(res.body.profile.total_contests_joined, 2);
     assert.equal(res.body.profile.contests_won, 1);
+    assert.equal(res.body.profile.total_contests_won, 1);
+    assert.equal(res.body.profile.total_seasons_played, 2);
+    assert.equal(res.body.profile.total_winnings, 100);
+    assert.ok(res.body.profile.member_since);
     assert.equal(res.body.profile.mobile, undefined);
     assert.equal(res.body.profile.email, undefined);
     assert.equal(res.body.profile.deposit_balance, undefined);
     assert.equal(res.body.profile.aadhar, undefined);
     assert.equal(res.body.profile.pan, undefined);
 
+    const notFound = await request(app).get('/api/v1/profile/public/no_such_user_xyz');
+    assert.equal(notFound.status, 404);
+
     const byId = await request(app).get('/api/v1/public-profile/42');
     assert.equal(byId.status, 200);
     assert.equal(byId.body.profile.username, 'kapil_sanghavi');
+
+    const winnersRes = await request(app).get('/api/v1/winners');
+    assert.equal(winnersRes.status, 200, winnersRes.text);
+    assert.equal(winnersRes.body.success, true);
+    assert.equal(winnersRes.body.winners.length, 1);
+    assert.equal(winnersRes.body.winners[0].username, 'kapil_sanghavi');
+    assert.equal(winnersRes.body.winners[0].prize_amount, 100);
   });
 });

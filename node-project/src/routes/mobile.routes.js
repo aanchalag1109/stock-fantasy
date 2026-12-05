@@ -52,7 +52,9 @@ router.get('/check-user', api.checkUser);
 router.post('/check-user', api.checkUser);
 router.get('/check-username', api.checkUsername);
 router.get('/public-profile/:identifier', api.getPublicProfile);
+router.get('/profile/public/:identifier', api.getPublicProfile);
 router.get('/users/:identifier/public-profile', api.getPublicProfile);
+router.get('/winners', api.getWinners);
 
 router.get('/banners', api.banners);
 router.get('/upcoming-sessions', api.upcomingSessions);

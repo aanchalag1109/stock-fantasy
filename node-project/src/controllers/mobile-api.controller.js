@@ -1837,16 +1837,110 @@ const getPublicProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
     const userKeys = keysOf(user);
-    const [contestsJoined, contestsWon] = await Promise.all([
-      ContestEntry.countDocuments({ user_id: { $in: userKeys } }),
-      ContestEntry.countDocuments({ user_id: { $in: userKeys }, prize_amount: { $gt: 0 } }),
-    ]);
+    const entries = await ContestEntry.find({ user_id: { $in: userKeys } }).select('session_id prize_amount').lean();
+    const contestsJoined = entries.length;
+    let contestsWon = 0;
+    let totalWinnings = 0;
+    const seasons = new Set();
+    entries.forEach((e) => {
+      if (e.session_id != null) seasons.add(String(e.session_id));
+      const prize = Number(e.prize_amount) || 0;
+      if (prize > 0) {
+        contestsWon += 1;
+        totalWinnings += prize;
+      }
+    });
     return res.json({
       success: true,
-      profile: usernameService.buildPublicProfile(user, { contests_joined: contestsJoined, contests_won: contestsWon }),
+      profile: usernameService.buildPublicProfile(user, {
+        contests_joined: contestsJoined,
+        contests_won: contestsWon,
+        total_seasons_played: seasons.size,
+        total_winnings: totalWinnings,
+      }),
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Failed to fetch public profile' });
+  }
+};
+
+const getWinners = async (req, res) => {
+  try {
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const filter = { prize_amount: { $gt: 0 } };
+    if (req.query.session_id) {
+      const s = await findByPublicId(LeagueSession, req.query.session_id);
+      if (!s) return res.json({ success: true, winners: [], total: 0 });
+      filter.session_id = { $in: keysOf(s) };
+    }
+    if (req.query.contest_id) {
+      const c = await findByPublicId(Contest, req.query.contest_id);
+      if (!c) return res.json({ success: true, winners: [], total: 0 });
+      filter.contest_id = { $in: keysOf(c) };
+    }
+    const entries = await ContestEntry.find(filter)
+      .sort({ results_calculated_at: -1, prize_amount: -1, created_at: -1 })
+      .limit(limit)
+      .lean();
+    if (!entries.length) return res.json({ success: true, winners: [], total: 0 });
+
+    const splitIds = (vals) => {
+      const oids = [];
+      const nums = [];
+      vals.forEach((v) => {
+        if (v == null) return;
+        const s = String(v);
+        if (/^[0-9a-fA-F]{24}$/.test(s)) oids.push(s);
+        else if (/^\d+$/.test(s) && s.length < 24) nums.push(Number(s));
+      });
+      const clauses = [];
+      if (oids.length) clauses.push({ _id: { $in: oids } });
+      if (nums.length) clauses.push({ old_id: { $in: nums } });
+      return clauses.length ? { $or: clauses } : null;
+    };
+
+    const [uQuery, cQuery, sQuery] = [
+      splitIds(entries.map((e) => e.user_id)),
+      splitIds(entries.map((e) => e.contest_id)),
+      splitIds(entries.map((e) => e.session_id)),
+    ];
+    const [users, contests, sessions] = await Promise.all([
+      uQuery ? User.find(uQuery).select('_id old_id username name profile_image').lean() : [],
+      cQuery ? Contest.find(cQuery).select('_id old_id category multiplier').lean() : [],
+      sQuery ? LeagueSession.find(sQuery).select('_id old_id name').lean() : [],
+    ]);
+    const indexBy = (docs) => {
+      const m = new Map();
+      docs.forEach((d) => keysOf(d).forEach((k) => m.set(String(k), d)));
+      return m;
+    };
+    const userMap = indexBy(users);
+    const contestMap = indexBy(contests);
+    const sessionMap = indexBy(sessions);
+
+    const winners = entries.map((e) => {
+      const u = userMap.get(String(e.user_id));
+      const c = contestMap.get(String(e.contest_id));
+      const s = sessionMap.get(String(e.session_id));
+      return {
+        id: publicId(e),
+        user_id: u ? publicId(u) : e.user_id,
+        username: (u && u.username) || null,
+        name: (u && u.name) || 'Player',
+        profile_image: u ? usernameService.buildPublicProfile(u).profile_image : null,
+        contest_id: c ? publicId(c) : e.contest_id,
+        contest_category: c ? c.category : null,
+        session_id: s ? publicId(s) : e.session_id,
+        session_name: s ? s.name : null,
+        rank: e.rank || 1,
+        total_score: round2(e.total_score || 0),
+        prize_amount: round2(e.prize_amount || 0),
+        won_at: e.results_calculated_at || e.contest_ended_at || e.created_at || null,
+      };
+    });
+    return res.json({ success: true, winners, total: winners.length });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch winners' });
   }
 };
 
@@ -1857,7 +1951,7 @@ const { getLivePrices, getStockLivePrice, getCryptoLivePrice } = require('./live
 const { lgpayCallback } = require('./payment.controller');
 
 module.exports = {
-  login, register, passwordLogin, setPassword, checkUser, checkUsername, getPublicProfile, getSettings, getUserProfile, updateProfile, changeEmail, changeMobile,
+  login, register, passwordLogin, setPassword, checkUser, checkUsername, getPublicProfile, getWinners, getSettings, getUserProfile, updateProfile, changeEmail, changeMobile,
   getPaymentDetails, updatePaymentDetails, banners, upcomingSessions, getSession,
   getUserSessions, getActiveSession, getSessionAssets, getSessionAssetsGrouped, getUserJoinedSessions,
   contestsBySession, myContestsBySession, getContest, getUserContests, bulkJoinContest,

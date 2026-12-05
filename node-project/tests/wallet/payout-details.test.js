@@ -158,6 +158,12 @@ describe('saving and removing', () => {
     res = await post('/payout-details/inr', { ...BANK, upi_id: 'asha@okhdfc', account_number: '••••••••9012' });
     assert.deepEqual([res.status, Boolean(res.body.errors.account_number)], [422, true]);
     assert.equal((await post('/payout-details/inr', {})).status, 422);
+
+    // POST /payout-details/bank with upi_id also saves UPI and lists both BANK & UPI in inr.methods
+    const bankWithUpi = await save('/payout-details/bank', { ...BANK, upi_id: 'asha.bank@okhdfc' });
+    assert.equal(bankWithUpi.status, 200, bankWithUpi.text);
+    assert.deepEqual(bankWithUpi.body.inr.methods, ['BANK', 'UPI']);
+    assert.equal(bankWithUpi.body.inr.upi.upi_id, 'asha.bank@okhdfc');
   });
 
   test('a UPI saved with the old shared name keeps that name when a bank account is added', async () => {

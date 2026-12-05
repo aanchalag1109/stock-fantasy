@@ -207,7 +207,7 @@ const savePayout = (partsOf, message) => async (req, res) => {
   }
 };
 const saveInrPayoutDetails = savePayout((b) => payouts.partsFromInrForm(b), 'INR payout details saved.');
-const saveBank = savePayout((b) => ({ bank: b }), 'Bank account saved.');
+const saveBank = savePayout((b) => (b && b.upi_id !== undefined ? payouts.partsFromInrForm(b) : { bank: b }), 'Bank account saved.');
 const saveUpi = savePayout((b) => ({ upi: b }), 'UPI ID saved.');
 const saveUsdt = savePayout((b) => ({ usdt: b }), 'USDT address saved.');
 const removePayout = savePayout((b) => {

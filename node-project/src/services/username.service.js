@@ -202,15 +202,25 @@ async function resolveForUpdate(User, user, rawUsername) {
 
 /** Returns only safe, non-sensitive public fields for a player's public profile. */
 function buildPublicProfile(user, stats = {}) {
+  const joined = stats.contests_joined || 0;
+  const won = stats.contests_won || 0;
+  const seasons = stats.total_seasons_played || 0;
+  const winnings = Math.round((Number(stats.total_winnings) || 0) * 100) / 100;
+  const memberSince = user.created_at || null;
   return {
     id: publicId(user),
     username: user.username || null,
     name: user.name || 'User',
     profile_image: absoluteUrl(user.profile_image),
     portfolio_score: user.portfolio_score || 0,
-    contests_joined: stats.contests_joined || 0,
-    contests_won: stats.contests_won || 0,
-    joined_at: user.created_at || null,
+    member_since: memberSince,
+    joined_at: memberSince,
+    contests_joined: joined,
+    total_contests_joined: joined,
+    contests_won: won,
+    total_contests_won: won,
+    total_seasons_played: seasons,
+    total_winnings: winnings,
   };
 }
 
