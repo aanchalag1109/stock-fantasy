@@ -51,7 +51,8 @@ async function indianStockPrice(symbol) {
       validateStatus: () => true,
     });
     if (response.status < 200 || response.status >= 300) return null;
-    return positive(response.data && response.data.lastPrice);
+    const d = response.data || {};
+    return positive(d.lastPrice) || positive(d.close) || positive(d.previousClose) || positive(d.prevClose) || positive(d.regularMarketPrice);
   } catch (err) {
     logger.warn(`[price-feed] NSE quote failed for ${symbol}: ${err.message}`);
     return null;
@@ -210,7 +211,7 @@ async function stockQuote(symbol, { market } = {}) {
       validateStatus: () => true,
     });
     const data = response.status >= 200 && response.status < 300 ? response.data : null;
-    const price = positive(data && data.lastPrice);
+    const price = data && (positive(data.lastPrice) || positive(data.close) || positive(data.previousClose) || positive(data.prevClose) || positive(data.regularMarketPrice));
     if (!price) return null;
     return {
       symbol: data.tradingSymbol || symbol,

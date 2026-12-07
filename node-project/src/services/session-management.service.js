@@ -360,7 +360,36 @@ async function refetchMissingPrices(sessionId) {
   });
   const { start, end } = scoring.sessionPriceMaps(current);
   if (fields.includes('start_price') && Object.keys(start).length) await lifecycle.copyToEntries(current, start, 'starting_prices', 'contest_started_at', now);
-  if (fields.includes('end_price') && Object.keys(end).length) await lifecycle.copyToEntries(current, end, 'ending_prices', 'contest_ended_at', now);
+  if (fields.includes('end_price')) {
+    if (!Object.keys(end).length && Object.keys(start).length) {
+      // Closed-market fallback: use last known current_price or start_price when provider returns nothing
+      const assets = (current.assets || []).map((a) => {
+        if (!a || !a.asset_symbol || num(a.end_price) > 0) return a;
+        const fallback = num(a.current_price) || num(a.start_price);
+        if (fallback > 0) {
+          end[a.asset_symbol] = fallback;
+          return { ...a, end_price: fallback, end_price_fetched_at: now };
+        }
+        return a;
+      });
+      if (Object.keys(end).length) {
+        await LeagueSession.updateOne({ _id: current._id }, { $set: { assets } });
+      }
+    }
+    if (Object.keys(end).length) {
+      await lifecycle.copyToEntries(current, end, 'ending_prices', 'contest_ended_at', now);
+      await Contest.updateMany(
+        { league_session_id: { $in: keysOf(current) }, status: { $nin: ['cancelled', 'completed'] } },
+        { $set: { status: 'completed' } },
+      );
+      if (!current.end_prices_captured_at) {
+        await LeagueSession.updateOne({ _id: current._id }, { $set: { end_prices_captured_at: now } });
+      }
+      try {
+        await require('./contest-automation/results.job').runContestResults(now);
+      } catch (_) {}
+    }
+  }
   const uniqueFailed = [...new Set(failed)];
   return {
     success: true,
