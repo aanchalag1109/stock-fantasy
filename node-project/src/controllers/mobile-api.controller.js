@@ -1581,18 +1581,18 @@ const getUserTransactions = async (req, res) => {
       let contestId = row.contest_id;
       let entryId = row.entry_id || null;
       if (row.transaction_id) {
-        const legacyMatch = String(row.transaction_id).match(/CONTEST_(\d+)_ENTRY_(\d+)/);
-        const entryMatch = !legacyMatch && String(row.transaction_id).match(/^ENTRY_([^_]+)_([^_]+)_/);
-        if (legacyMatch) {
-          if (!contestId) contestId = Number(legacyMatch[1]);
-          if (!entryId) entryId = Number(legacyMatch[2]);
-        } else if (entryMatch) {
-          if (!contestId) contestId = /^\d+$/.test(entryMatch[1]) ? Number(entryMatch[1]) : entryMatch[1];
-          if (!entryId) entryId = /^\d+$/.test(entryMatch[2]) ? Number(entryMatch[2]) : entryMatch[2];
+        const txIdStr = String(row.transaction_id);
+        const legacyMatch = txIdStr.match(/CONTEST_(\d+)_ENTRY_(\d+)/);
+        const entryMatch = !legacyMatch && txIdStr.match(/^ENTRY_([^_]+)_([^_]+)_/);
+        const payoutOrRefundMatch = !legacyMatch && !entryMatch && txIdStr.match(/^(?:MP|REFUND)_([^_]+)_E([^_]+)$/);
+        const m = legacyMatch || entryMatch || payoutOrRefundMatch;
+        if (m) {
+          if (!contestId) contestId = /^\d+$/.test(m[1]) ? Number(m[1]) : m[1];
+          if (!entryId) entryId = /^\d+$/.test(m[2]) ? Number(m[2]) : m[2];
         }
       }
       if (!entryId && row.description) {
-        const descMatch = String(row.description).match(/\bentry\s+([0-9a-fA-F]{24}|\d+)/i);
+        const descMatch = String(row.description).match(/\bentry\s+#?([0-9a-fA-F]{24}|\d+)/i);
         if (descMatch) entryId = /^\d+$/.test(descMatch[1]) ? Number(descMatch[1]) : descMatch[1];
       }
       let contestName = null;
@@ -1626,13 +1626,19 @@ const getUserTransactions = async (req, res) => {
           basketId = String(basketId);
         }
       }
+      let status = row.status;
+      if (row.type === 'withdrawal' && status === 'failed' && row.transaction_id && String(row.transaction_id).startsWith('WD_')) {
+        const wrId = String(row.transaction_id).slice(3);
+        const wr = /^[0-9a-fA-F]{24}$/.test(wrId) ? await WithdrawalRequest.findById(wrId).select('status').lean() : null;
+        if (wr && wr.status === 'rejected') status = 'rejected';
+      }
       transactions.push({
         id: publicId(row),
         user_id: publicId(user),
         contest_id: contest ? publicId(contest) : contestId,
         type: row.type,
         amount: num(row.amount),
-        status: row.status,
+        status,
         description: row.description,
         transaction_id: row.transaction_id,
         created_at: sqlDate(row.created_at),
@@ -1860,7 +1866,10 @@ const getPublicProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
     const userKeys = keysOf(user);
-    const entries = await ContestEntry.find({ user_id: { $in: userKeys } }).select('session_id prize_amount').lean();
+    const [entries, winTxs] = await Promise.all([
+      ContestEntry.find({ user_id: { $in: userKeys } }).select('session_id prize_amount').lean(),
+      Transaction.find({ user_id: { $in: userKeys }, type: 'winnings', status: 'success', amount: { $gt: 0 } }).select('amount').lean(),
+    ]);
     const contestsJoined = entries.length;
     let contestsWon = 0;
     let totalWinnings = 0;
@@ -1873,6 +1882,10 @@ const getPublicProfile = async (req, res) => {
         totalWinnings += prize;
       }
     });
+    if (winTxs.length > 0) {
+      contestsWon = winTxs.length;
+      totalWinnings = winTxs.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+    }
     return res.json({
       success: true,
       profile: usernameService.buildPublicProfile(user, {
@@ -1890,26 +1903,13 @@ const getPublicProfile = async (req, res) => {
 const getWinners = async (req, res) => {
   try {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
-    const filter = { prize_amount: { $gt: 0 } };
-    if (req.query.session_id) {
-      const s = await findByPublicId(LeagueSession, req.query.session_id);
-      if (!s) return res.json({ success: true, winners: [], total: 0 });
-      filter.session_id = { $in: keysOf(s) };
-    }
+    const type = String(req.query.type || 'recent').trim().toLowerCase();
+    const filter = { type: 'winnings', status: 'success', amount: { $gt: 0 } };
     if (req.query.contest_id) {
       const c = await findByPublicId(Contest, req.query.contest_id);
       if (!c) return res.json({ success: true, winners: [], total: 0 });
       filter.contest_id = { $in: keysOf(c) };
     }
-    const type = String(req.query.type || 'recent').trim().toLowerCase();
-    const sortOrder = type === 'top'
-      ? { prize_amount: -1, results_calculated_at: -1, created_at: -1 }
-      : { results_calculated_at: -1, prize_amount: -1, created_at: -1 };
-    const entries = await ContestEntry.find(filter)
-      .sort(sortOrder)
-      .limit(limit)
-      .lean();
-    if (!entries.length) return res.json({ success: true, winners: [], total: 0 });
 
     const splitIds = (vals) => {
       const oids = [];
@@ -1925,44 +1925,118 @@ const getWinners = async (req, res) => {
       if (nums.length) clauses.push({ old_id: { $in: nums } });
       return clauses.length ? { $or: clauses } : null;
     };
-
-    const [uQuery, cQuery, sQuery] = [
-      splitIds(entries.map((e) => e.user_id)),
-      splitIds(entries.map((e) => e.contest_id)),
-      splitIds(entries.map((e) => e.session_id)),
-    ];
-    const [users, contests, sessions] = await Promise.all([
-      uQuery ? User.find(uQuery).select('_id old_id username name profile_image').lean() : [],
-      cQuery ? Contest.find(cQuery).select('_id old_id category multiplier').lean() : [],
-      sQuery ? LeagueSession.find(sQuery).select('_id old_id name').lean() : [],
-    ]);
     const indexBy = (docs) => {
       const m = new Map();
       docs.forEach((d) => keysOf(d).forEach((k) => m.set(String(k), d)));
       return m;
     };
+
+    if (type === 'top') {
+      const txs = await Transaction.find(filter).select('user_id amount').lean();
+      if (!txs.length) return res.json({ success: true, winners: [], total: 0 });
+      const uQuery = splitIds(txs.map((t) => t.user_id));
+      const users = uQuery ? await User.find(uQuery).select('_id old_id username name profile_image').lean() : [];
+      const userMap = indexBy(users);
+      const totals = new Map();
+      txs.forEach((t) => {
+        const u = userMap.get(String(t.user_id));
+        const key = u ? String(u._id) : String(t.user_id);
+        const cur = totals.get(key) || { user: u, user_id: u ? publicId(u) : t.user_id, total_winnings: 0, contests_won: 0 };
+        cur.total_winnings += Number(t.amount) || 0;
+        cur.contests_won += 1;
+        totals.set(key, cur);
+      });
+      const sorted = [...totals.values()]
+        .sort((a, b) => b.total_winnings - a.total_winnings || b.contests_won - a.contests_won)
+        .slice(0, limit);
+      const winners = sorted.map((item, idx) => ({
+        user_id: item.user_id,
+        username: (item.user && item.user.username) || null,
+        name: (item.user && item.user.name) || 'Player',
+        profile_image: item.user ? usernameService.buildPublicProfile(item.user).profile_image : null,
+        total_winnings: round2(item.total_winnings),
+        contests_won: item.contests_won,
+        rank: idx + 1,
+      }));
+      return res.json({ success: true, winners, total: winners.length });
+    }
+
+    const txs = await Transaction.find(filter)
+      .sort({ created_at: -1 })
+      .limit(limit)
+      .lean();
+    if (!txs.length) return res.json({ success: true, winners: [], total: 0 });
+
+    const parsed = txs.map((t) => {
+      let contestId = t.contest_id || null;
+      let entryId = t.entry_id || null;
+      if (t.transaction_id) {
+        const s = String(t.transaction_id);
+        const m = s.match(/^MP_([^_]+)_E([^_]+)$/) || s.match(/CONTEST_(\w+)_ENTRY_(\w+)/);
+        if (m) {
+          if (!contestId) contestId = /^\d+$/.test(m[1]) ? Number(m[1]) : m[1];
+          if (!entryId) entryId = /^\d+$/.test(m[2]) ? Number(m[2]) : m[2];
+        }
+      }
+      if (!entryId && t.description) {
+        const dm = String(t.description).match(/\bentry\s+#?([0-9a-fA-F]{24}|\d+)/i);
+        if (dm) entryId = /^\d+$/.test(dm[1]) ? Number(dm[1]) : dm[1];
+      }
+      const rankMatch = t.description ? String(t.description).match(/\brank\s+(\d+)/i) : null;
+      return { t, contestId, entryId, descRank: rankMatch ? Number(rankMatch[1]) : null };
+    });
+
+    const [uQuery, cQuery, eQuery] = [
+      splitIds(parsed.map((p) => p.t.user_id)),
+      splitIds(parsed.map((p) => p.contestId)),
+      splitIds(parsed.map((p) => p.entryId)),
+    ];
+    const [users, contests, entries] = await Promise.all([
+      uQuery ? User.find(uQuery).select('_id old_id username name profile_image').lean() : [],
+      cQuery ? Contest.find(cQuery).select('_id old_id name title category multiplier league_session_id').lean() : [],
+      eQuery ? ContestEntry.find(eQuery).select('_id old_id rank basket_id session_id').lean() : [],
+    ]);
     const userMap = indexBy(users);
     const contestMap = indexBy(contests);
-    const sessionMap = indexBy(sessions);
+    const entryMap = indexBy(entries);
 
-    const winners = entries.map((e) => {
-      const u = userMap.get(String(e.user_id));
-      const c = contestMap.get(String(e.contest_id));
-      const s = sessionMap.get(String(e.session_id));
+    const sQuery = splitIds([
+      ...contests.map((c) => c.league_session_id),
+      ...entries.map((e) => e.session_id),
+    ]);
+    const bQuery = splitIds([
+      ...parsed.map((p) => p.t.basket_id),
+      ...entries.map((e) => e.basket_id),
+    ]);
+    const [sessions, baskets] = await Promise.all([
+      sQuery ? LeagueSession.find(sQuery).select('_id old_id name').lean() : [],
+      bQuery ? SavedBasket.find(bQuery).select('_id old_id serial_no').lean() : [],
+    ]);
+    const sessionMap = indexBy(sessions);
+    const basketMap = indexBy(baskets);
+
+    const winners = parsed.map(({ t, contestId, entryId, descRank }) => {
+      const u = userMap.get(String(t.user_id));
+      const c = contestId != null ? contestMap.get(String(contestId)) : null;
+      const e = entryId != null ? entryMap.get(String(entryId)) : null;
+      const sessRef = (c && c.league_session_id) || (e && e.session_id) || null;
+      const s = sessRef != null ? sessionMap.get(String(sessRef)) : null;
+      const bRef = t.basket_id || (e && e.basket_id) || null;
+      const b = bRef != null ? basketMap.get(String(bRef)) : null;
+      const contestName = (c && (c.name || c.title || formats.labelFor(c))) || null;
       return {
-        id: publicId(e),
-        user_id: u ? publicId(u) : e.user_id,
+        user_id: u ? publicId(u) : t.user_id,
         username: (u && u.username) || null,
         name: (u && u.name) || 'Player',
         profile_image: u ? usernameService.buildPublicProfile(u).profile_image : null,
-        contest_id: c ? publicId(c) : e.contest_id,
-        contest_category: c ? c.category : null,
-        session_id: s ? publicId(s) : e.session_id,
+        amount: round2(t.amount || 0),
+        rank: (e && e.rank) || descRank || 1,
+        contest_id: c ? publicId(c) : contestId,
+        contest_name: contestName,
+        session_id: s ? publicId(s) : sessRef,
         session_name: s ? s.name : null,
-        rank: e.rank || 1,
-        total_score: round2(e.total_score || 0),
-        prize_amount: round2(e.prize_amount || 0),
-        won_at: e.results_calculated_at || e.contest_ended_at || e.created_at || null,
+        basket_serial_no: t.basket_serial_no || (b && b.serial_no) || null,
+        won_at: t.created_at || null,
       };
     });
     return res.json({ success: true, winners, total: winners.length });

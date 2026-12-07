@@ -90,7 +90,19 @@ function refundFor(entry, fee) {
 async function refundEntries(contest, label) {
   const fee = num(contest.entry_fee);
   const entries = await ContestEntry.find({ contest_id: { $in: keysOf(contest) } })
-    .select('_id old_id user_id fee_from_winnings fee_from_deposit').lean();
+    .select('_id old_id user_id basket_id fee_from_winnings fee_from_deposit').lean();
+  const SavedBasket = require('../models/saved-basket.model');
+  const basketIds = entries.map((e) => e.basket_id).filter(Boolean);
+  const basketSerials = new Map();
+  if (basketIds.length) {
+    const oids = basketIds.filter((id) => /^[0-9a-fA-F]{24}$/.test(String(id)));
+    const nums = basketIds.filter((id) => /^\d+$/.test(String(id)) && String(id).length < 24).map(Number);
+    const clauses = [...(oids.length ? [{ _id: { $in: oids } }] : []), ...(nums.length ? [{ old_id: { $in: nums } }] : [])];
+    if (clauses.length) {
+      const baskets = await SavedBasket.find({ $or: clauses }).select('_id old_id serial_no').lean();
+      baskets.forEach((b) => keysOf(b).forEach((k) => basketSerials.set(String(k), b.serial_no || null)));
+    }
+  }
   let refunded = 0;
   for (const entry of entries) {
     const { amount, toWinnings, toDeposit } = refundFor(entry, fee);
@@ -106,6 +118,9 @@ async function refundEntries(contest, label) {
         type: 'refund',
         payment_method: 'Contest refund',
         contest_id: label,
+        entry_id: entry._id,
+        basket_id: entry.basket_id || null,
+        basket_serial_no: entry.basket_id ? (basketSerials.get(String(entry.basket_id)) || null) : null,
         transaction_id: `REFUND_${label}_E${entry.old_id != null ? entry.old_id : entry._id}`,
         description: `Contest #${label} cancelled - Entry fee refunded`,
         from_winnings: toWinnings,

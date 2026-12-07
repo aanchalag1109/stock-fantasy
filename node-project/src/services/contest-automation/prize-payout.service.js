@@ -113,6 +113,19 @@ async function distributeContest(contestId) {
       return { success: false, message: `Contest #${label}: Could not generate prize structure (prize pool may be 0)` };
     }
 
+    const SavedBasket = require('../../models/saved-basket.model');
+    const basketIds = ranked.map((e) => e.basket_id).filter(Boolean);
+    const basketSerials = new Map();
+    if (basketIds.length) {
+      const oids = basketIds.filter((id) => /^[0-9a-fA-F]{24}$/.test(String(id)));
+      const nums = basketIds.filter((id) => /^\d+$/.test(String(id)) && String(id).length < 24).map(Number);
+      const clauses = [...(oids.length ? [{ _id: { $in: oids } }] : []), ...(nums.length ? [{ old_id: { $in: nums } }] : [])];
+      if (clauses.length) {
+        const baskets = await SavedBasket.find({ $or: clauses }).select('_id old_id serial_no').lean();
+        baskets.forEach((b) => keysOf(b).forEach((k) => basketSerials.set(String(k), b.serial_no || null)));
+      }
+    }
+
     let winners = 0;
     let total = 0;
     const done = new Set();
@@ -137,7 +150,15 @@ async function distributeContest(contestId) {
           userRef: winner.user_id,
           balance: 'winnings_balance',
           amount,
-          transaction: { type: 'winnings', contest_id: label, transaction_id: txId, description: `Won ${probcoinLabel(amount)} in contest #${label} (Rank ${winner.rank}, Entry #${entryKey})` }, // NEW IMPLEMENTATION — NODE.JS PROJECT: ProbCoins, not ₹
+          transaction: {
+            type: 'winnings',
+            contest_id: label,
+            entry_id: winner._id,
+            basket_id: winner.basket_id || null,
+            basket_serial_no: winner.basket_id ? (basketSerials.get(String(winner.basket_id)) || null) : null,
+            transaction_id: txId,
+            description: `Won ${probcoinLabel(amount)} in contest #${label} (Rank ${winner.rank}, Entry #${entryKey})`,
+          }, // NEW IMPLEMENTATION — NODE.JS PROJECT: ProbCoins, not ₹
         });
         if (!result.credited) continue;
         winners += 1;

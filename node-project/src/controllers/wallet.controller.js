@@ -67,18 +67,18 @@ const getUserTransactions = async (req, res) => {
       let entryId = tx.entry_id || null;
 
       if (tx.transaction_id) {
-        const legacyMatch = tx.transaction_id.match(/CONTEST_(\w+)_ENTRY_(\w+)/);
-        const entryMatch = !legacyMatch && tx.transaction_id.match(/^ENTRY_([^_]+)_([^_]+)_/);
-        if (legacyMatch) {
-          if (!contestId) contestId = legacyMatch[1];
-          if (!entryId) entryId = legacyMatch[2];
-        } else if (entryMatch) {
-          if (!contestId) contestId = entryMatch[1];
-          if (!entryId) entryId = entryMatch[2];
+        const txIdStr = String(tx.transaction_id);
+        const legacyMatch = txIdStr.match(/CONTEST_(\w+)_ENTRY_(\w+)/);
+        const entryMatch = !legacyMatch && txIdStr.match(/^ENTRY_([^_]+)_([^_]+)_/);
+        const payoutOrRefundMatch = !legacyMatch && !entryMatch && txIdStr.match(/^(?:MP|REFUND)_([^_]+)_E([^_]+)$/);
+        const m = legacyMatch || entryMatch || payoutOrRefundMatch;
+        if (m) {
+          if (!contestId) contestId = m[1];
+          if (!entryId) entryId = m[2];
         }
       }
       if (!entryId && tx.description) {
-        const descMatch = String(tx.description).match(/\bentry\s+([0-9a-fA-F]{24}|\d+)/i);
+        const descMatch = String(tx.description).match(/\bentry\s+#?([0-9a-fA-F]{24}|\d+)/i);
         if (descMatch) entryId = descMatch[1];
       }
 

@@ -18,6 +18,10 @@ const config = require('../../src/config/env');
 const User = require('../../src/models/user.model');
 const OtpVerification = require('../../src/models/otp-verification.model');
 const ContestEntry = require('../../src/models/contest-entry.model');
+const Transaction = require('../../src/models/transaction.model');
+const Contest = require('../../src/models/contest.model');
+const LeagueSession = require('../../src/models/league-session.model');
+const SavedBasket = require('../../src/models/saved-basket.model');
 const Notification = require('../../src/models/notification.model');
 const usernameService = require('../../src/services/username.service');
 const app = require('../../src/app');
@@ -89,6 +93,10 @@ const hydrate = (d) => {
 });
 ContestEntry.countDocuments = async (f) => db.entries.filter((e) => matches(e, f)).length;
 ContestEntry.find = (f) => query(() => db.entries.filter((e) => matches(e, f)).map(hydrate));
+Transaction.find = (f) => query(() => db.transactions.filter((t) => matches(t, f)).map(hydrate));
+Contest.find = (f) => query(() => (db.contests || []).filter((c) => matches(c, f)).map(hydrate));
+LeagueSession.find = (f) => query(() => (db.sessions || []).filter((s) => matches(s, f)).map(hydrate));
+SavedBasket.find = (f) => query(() => (db.baskets || []).filter((b) => matches(b, f)).map(hydrate));
 Notification.countDocuments = async () => 0;
 
 const api = (path, body) => request(app).post(`/api/v1${path}`).send(body);
@@ -107,7 +115,7 @@ describe('username validation & bad-word filter', () => {
 });
 
 describe('signup, edit username, check-username, and public profile', () => {
-  beforeEach(() => { db = { users: [], otps: [], entries: [] }; });
+  beforeEach(() => { db = { users: [], otps: [], entries: [], transactions: [], contests: [], sessions: [], baskets: [] }; });
 
   test('signup auto-generates a username when omitted and rejects bad words before consuming OTP', async () => {
     await api('/send-otp', { mobile: '9876543210', purpose: 'signup' });
@@ -169,9 +177,20 @@ describe('signup, edit username, check-username, and public profile', () => {
       profile_image: 'uploads/profiles/kapil.jpg',
       created_at: new Date('2026-01-01T00:00:00Z'),
     });
+    const sessId = new ObjectId();
+    const contestId = new ObjectId();
+    const b1Id = new ObjectId();
+    const e1Id = new ObjectId();
+    db.sessions.push({ _id: sessId, old_id: 595, name: 'Test us' });
+    db.contests.push({ _id: contestId, old_id: 1170, category: 'mega', league_session_id: sessId });
+    db.baskets.push({ _id: b1Id, serial_no: 'B1' });
     db.entries.push(
-      { _id: new ObjectId(), user_id: uId, session_id: 's1', prize_amount: 100 },
-      { _id: new ObjectId(), user_id: 42, session_id: 's2', prize_amount: 0 },
+      { _id: e1Id, old_id: 901, user_id: uId, contest_id: contestId, session_id: sessId, basket_id: b1Id, rank: 1, prize_amount: 0 },
+      { _id: new ObjectId(), user_id: 42, contest_id: contestId, session_id: 's2', prize_amount: 0 },
+    );
+    db.transactions.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: 1170, entry_id: e1Id, basket_id: b1Id, basket_serial_no: 'B1', type: 'winnings', status: 'success', amount: 32, created_at: new Date('2026-12-03T14:32:00Z') },
+      { _id: new ObjectId(), user_id: 42, contest_id: 1170, type: 'winnings', status: 'success', amount: 16, created_at: new Date('2026-12-03T14:30:00Z') },
     );
 
     const res = await request(app).get('/api/v1/profile/public/kapil_sanghavi');
@@ -180,10 +199,10 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(res.body.profile.name, 'Kapil Sanghavi');
     assert.equal(res.body.profile.contests_joined, 2);
     assert.equal(res.body.profile.total_contests_joined, 2);
-    assert.equal(res.body.profile.contests_won, 1);
-    assert.equal(res.body.profile.total_contests_won, 1);
+    assert.equal(res.body.profile.contests_won, 2);
+    assert.equal(res.body.profile.total_contests_won, 2);
     assert.equal(res.body.profile.total_seasons_played, 2);
-    assert.equal(res.body.profile.total_winnings, 100);
+    assert.equal(res.body.profile.total_winnings, 48);
     assert.ok(res.body.profile.member_since);
     assert.equal(res.body.profile.mobile, undefined);
     assert.equal(res.body.profile.email, undefined);
@@ -198,11 +217,47 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(byId.status, 200);
     assert.equal(byId.body.profile.username, 'kapil_sanghavi');
 
-    const winnersRes = await request(app).get('/api/v1/winners?type=top');
-    assert.equal(winnersRes.status, 200, winnersRes.text);
-    assert.equal(winnersRes.body.success, true);
-    assert.equal(winnersRes.body.winners.length, 1);
-    assert.equal(winnersRes.body.winners[0].username, 'kapil_sanghavi');
-    assert.equal(winnersRes.body.winners[0].prize_amount, 100);
+    const recentRes = await request(app).get('/api/v1/winners?type=recent');
+    assert.equal(recentRes.status, 200, recentRes.text);
+    assert.equal(recentRes.body.success, true);
+    assert.equal(recentRes.body.winners.length, 2);
+    assert.deepEqual(
+      {
+        user_id: recentRes.body.winners[0].user_id,
+        username: recentRes.body.winners[0].username,
+        amount: recentRes.body.winners[0].amount,
+        rank: recentRes.body.winners[0].rank,
+        contest_id: recentRes.body.winners[0].contest_id,
+        contest_name: recentRes.body.winners[0].contest_name,
+        session_id: recentRes.body.winners[0].session_id,
+        session_name: recentRes.body.winners[0].session_name,
+        basket_serial_no: recentRes.body.winners[0].basket_serial_no,
+      },
+      {
+        user_id: 42,
+        username: 'kapil_sanghavi',
+        amount: 32,
+        rank: 1,
+        contest_id: 1170,
+        contest_name: 'Mega',
+        session_id: 595,
+        session_name: 'Test us',
+        basket_serial_no: 'B1',
+      },
+    );
+
+    const topRes = await request(app).get('/api/v1/winners?type=top');
+    assert.equal(topRes.status, 200, topRes.text);
+    assert.equal(topRes.body.winners.length, 1);
+    assert.match(topRes.body.winners[0].profile_image, /\/uploads\/profiles\/kapil\.jpg$/);
+    assert.deepEqual({ ...topRes.body.winners[0], profile_image: 'ok' }, {
+      user_id: 42,
+      username: 'kapil_sanghavi',
+      name: 'Kapil Sanghavi',
+      profile_image: 'ok',
+      total_winnings: 48,
+      contests_won: 2,
+      rank: 1,
+    });
   });
 });

@@ -187,7 +187,7 @@ async function processWithdrawal(id, { action, adminMessage, payoutReference, ad
     await WithdrawalRequest.updateOne({ _id: before._id, status: 'rejected' }, { $set: { refund_state: 'done' } })
       .catch((err) => logger.warn(`[withdrawal] ${before._id} refunded but not marked done: ${err.message}`));
   }
-  const ledgerStatus = status === 'approved' ? 'success' : 'failed';
+  const ledgerStatus = status === 'approved' ? 'success' : (status === 'rejected' ? 'rejected' : 'failed');
   const synced = await Transaction.updateOne({ transaction_id: `WD_${before._id}` }, { $set: { status: ledgerStatus } });
   if (!(synced && synced.matchedCount)) {
     // NEW IMPLEMENTATION — NODE.JS PROJECT: older endpoints wrote the ledger row without WD_<id>;

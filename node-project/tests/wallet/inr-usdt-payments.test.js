@@ -289,7 +289,7 @@ describe('Withdrawals in INR or USDT', () => {
 
     res = await request(app).post('/api/v1/payout-details/inr').send({ user_id: '41', upi_id: 'not a upi' });
     assert.equal(res.status, 422);
-    res = await request(app).post('/api/v1/payout-details/inr').send({ user_id: '41', upi_id: 'asha@okhdfc', account_holder_name: 'Asha' });
+    res = await request(app).post('/api/v1/payout-details/upi').send({ user_id: '41', upi_id: 'asha@okhdfc', account_holder_name: 'Asha' });
     assert.equal(res.status, 200, res.text);
 
     res = await request(app).post('/api/v1/withdraw/request').send({ user_id: '41', currency: 'INR', probcoins: '5000' });
@@ -355,7 +355,7 @@ describe('Withdrawals in INR or USDT', () => {
       assert.equal(user().winnings_balance, start + 1000);
       assert.equal(w.refund_state, 'done');
       const tx = (id) => db.Transaction.find((t) => t.transaction_id === id + w._id);
-      assert.deepEqual([tx('WDREFUND_').status, tx('WD_').status], ['success', 'failed']);
+      assert.deepEqual([tx('WDREFUND_').status, tx('WD_').status], ['success', 'rejected']);
       assert.match(tx('WDREFUND_').description, /Wrong address$/);
       assert.equal((await withdrawals.processWithdrawal(String(w._id), { action: 'reject', admin: 'a@x' })).type, 'error');
       assert.equal(user().winnings_balance, start + 1000, 'never twice');

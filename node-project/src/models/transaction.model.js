@@ -17,7 +17,7 @@ const transactionSchema = new mongoose.Schema({
   },
   amount: { type: Number, required: true },
   description: { type: String, default: null },
-  status: { type: String, enum: ['pending', 'success', 'failed'], default: 'pending', index: true },
+  status: { type: String, enum: ['pending', 'success', 'failed', 'rejected'], default: 'pending', index: true },
   payment_method: { type: String, default: null },
   transaction_id: { type: String, unique: true, sparse: true },
   transaction_reference: { type: String, default: null, index: true },
