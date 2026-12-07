@@ -201,6 +201,26 @@ async function resolveForUpdate(User, user, rawUsername) {
 }
 
 /** Returns only safe, non-sensitive public fields for a player's public profile. */
+const DIAL_COUNTRY_CODES = [
+  ['971', 'AE'], ['977', 'NP'], ['974', 'QA'], ['973', 'BH'], ['968', 'OM'],
+  ['966', 'SA'], ['965', 'KW'], ['880', 'BD'], ['94', 'LK'], ['92', 'PK'],
+  ['91', 'IN'], ['86', 'CN'], ['81', 'JP'], ['65', 'SG'], ['64', 'NZ'],
+  ['63', 'PH'], ['62', 'ID'], ['61', 'AU'], ['60', 'MY'], ['55', 'BR'],
+  ['52', 'MX'], ['49', 'DE'], ['44', 'GB'], ['33', 'FR'], ['7', 'RU'], ['1', 'US'],
+];
+
+function countryCodeFromMobile(mobile) {
+  const raw = String(mobile || '').trim();
+  if (!raw) return null;
+  const digits = raw.replace(/\D+/g, '').replace(/^00/, '');
+  if (!digits) return null;
+  if (digits.length === 10 && /^[6-9]/.test(digits)) return 'IN';
+  for (const [dial, iso] of DIAL_COUNTRY_CODES) {
+    if (digits.startsWith(dial) && digits.length >= dial.length + 7) return iso;
+  }
+  return digits.length === 10 ? 'IN' : null;
+}
+
 function buildPublicProfile(user, stats = {}) {
   const joined = stats.contests_joined || 0;
   const won = stats.contests_won || 0;
@@ -212,6 +232,7 @@ function buildPublicProfile(user, stats = {}) {
     username: user.username || null,
     name: user.name || 'User',
     profile_image: absoluteUrl(user.profile_image),
+    country_code: countryCodeFromMobile(user.mobile),
     portfolio_score: user.portfolio_score || 0,
     member_since: memberSince,
     joined_at: memberSince,

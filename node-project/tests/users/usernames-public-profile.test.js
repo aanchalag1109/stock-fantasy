@@ -197,6 +197,7 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.profile.username, 'kapil_sanghavi');
     assert.equal(res.body.profile.name, 'Kapil Sanghavi');
+    assert.equal(res.body.profile.country_code, 'IN');
     assert.equal(res.body.profile.contests_joined, 2);
     assert.equal(res.body.profile.total_contests_joined, 2);
     assert.equal(res.body.profile.contests_won, 2);

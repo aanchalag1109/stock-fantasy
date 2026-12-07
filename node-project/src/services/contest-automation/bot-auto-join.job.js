@@ -153,7 +153,7 @@ async function joinBotsForContest(contest, session, now, triggerAt) {
       user_id: bot._id,
       session_id: session._id,
       contest_id: null,
-      serial_no: `B${currentCount + 1}`,
+      serial_no: `B${Math.max(currentCount + 1, 1 + Math.floor(Math.random() * 5))}`,
       assets,
       multipliers,
       total_score: 0,
