@@ -154,12 +154,27 @@ async function captureEnd(session, now) {
     { $set: { status: 'completed' } },
   );
   const result = await fillMissingPrices(session, 'end_price', now);
-  const { end } = scoring.sessionPriceMaps(result.session);
+  let { end } = scoring.sessionPriceMaps(result.session);
   const windowOver = now - new Date(session.end_time) > FETCH_WINDOW_MS;
   if (!result.complete && !windowOver) return false;     // retry missing prices next tick
   if (!Object.keys(end).length) {
-    logger.error(`[contest-automation] session ${session._id}: no end prices could be fetched; results need manual review`);
-    return false;
+    // Market closed / provider unavailable: fall back to last known current_price or start_price
+    const fallbackAssets = (result.session.assets || []).map((a) => {
+      if (!a || !a.asset_symbol || hasPrice(a, 'end_price')) return a;
+      const fallback = Number(a.current_price) > 0 ? Number(a.current_price) : (Number(a.start_price) > 0 ? Number(a.start_price) : null);
+      if (fallback) {
+        end[a.asset_symbol] = fallback;
+        return { ...a, end_price: fallback, end_price_fetched_at: now };
+      }
+      return a;
+    });
+    if (Object.keys(end).length) {
+      await LeagueSession.updateOne({ _id: session._id }, { $set: { assets: fallbackAssets } });
+      logger.warn(`[contest-automation] session ${session._id}: market closed/no live end prices; using last known price for ${Object.keys(end).length} assets`);
+    } else {
+      logger.error(`[contest-automation] session ${session._id}: no end prices could be fetched; results need manual review`);
+      return false;
+    }
   }
   await copyToEntries(result.session, end, 'ending_prices', 'contest_ended_at', now);
   await LeagueSession.updateOne({ _id: session._id }, { $set: { end_prices_captured_at: now } });
