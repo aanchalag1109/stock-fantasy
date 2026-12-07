@@ -452,5 +452,12 @@ describe('dual TRC20 & BEP20 USDT addresses + Admin BOTH setting', () => {
     const d = await details();
     assert.deepEqual(d.usdt.allowed_networks, ['TRC20', 'BEP20']);
     assert.deepEqual(d.usdt.ready_networks, ['TRC20', 'BEP20']);
+
+    // Empty string removes only that address; saving BEP20 never copies into usdt_wallet_address or TRC20
+    const clearedTrc = await save('/payout-details/usdt', { usdt_trc20_address: '' });
+    assert.equal(clearedTrc.status, 200, clearedTrc.text);
+    assert.equal(clearedTrc.body.usdt.usdt_trc20_address, null);
+    assert.equal(clearedTrc.body.usdt.usdt_bep20_address, EVM);
+    assert.equal(pd().usdt_wallet_address, '');
   });
 });

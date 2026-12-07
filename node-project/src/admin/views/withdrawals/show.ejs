@@ -147,10 +147,14 @@
             <div class="mb-2"><label class="text-muted small">UPI ID</label><div class="fw-semibold font-monospace"><%= pd.upi_id %></div></div>
             <% if (pd.account_holder_name) { %><div class="mb-2"><label class="text-muted small">Name</label><div><%= pd.account_holder_name %></div></div><% } %>
             <% } else if (pd.method === 'BANK') { %>
+            <% const linkedPhone = pd.phone_number || (user && user.payment_details && user.payment_details.phone_number) || null; %>
+            <% const bankUpi = pd.upi_id || (user && user.payment_details && user.payment_details.upi_id) || null; %>
             <div class="mb-2"><label class="text-muted small">Account holder</label><div class="fw-semibold"><%= pd.account_holder_name %></div></div>
             <div class="mb-2"><label class="text-muted small">Account number</label><div class="fw-semibold font-monospace"><%= pd.account_number %></div></div>
             <div class="mb-2"><label class="text-muted small">IFSC</label><div class="fw-semibold font-monospace"><%= pd.ifsc_code %></div></div>
             <% if (pd.bank_name) { %><div class="mb-2"><label class="text-muted small">Bank</label><div><%= pd.bank_name %></div></div><% } %>
+            <% if (linkedPhone) { %><div class="mb-2"><label class="text-muted small">Linked Mobile</label><div class="fw-semibold font-monospace"><%= linkedPhone %></div></div><% } %>
+            <% if (bankUpi) { %><div class="mb-2"><label class="text-muted small">UPI ID</label><div class="fw-semibold font-monospace"><%= bankUpi %></div></div><% } %>
             <% } else { %>
             <div class="alert alert-danger mb-0">No INR payout details on this request.</div>
             <% } %>

@@ -164,7 +164,18 @@
           + '</div></div>';
       });
       html += '<div data-sap-summary class="mt-2">' + summary(errors) + '</div>';
+      var listScrolls = {};
+      body.querySelectorAll('[data-sap-list]').forEach(function (el) {
+        if (el.scrollTop) listScrolls[el.getAttribute('data-sap-list')] = el.scrollTop;
+      });
+      var winX = window.scrollX || 0;
+      var winY = window.scrollY || 0;
       body.innerHTML = html;
+      Object.keys(listScrolls).forEach(function (catId) {
+        var el = body.querySelector('[data-sap-list="' + catId + '"]');
+        if (el) el.scrollTop = listScrolls[catId];
+      });
+      if (window.scrollX !== winX || window.scrollY !== winY) window.scrollTo(winX, winY);
       syncHidden();
     }
 

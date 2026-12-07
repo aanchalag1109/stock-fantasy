@@ -57,7 +57,7 @@ function usdtProblem(details, network) {
     ? (clean(d.usdt_trc20_address) || clean(d.usdt_wallet_address))
     : network === 'BEP20'
       ? (clean(d.usdt_bep20_address) || clean(d.usdt_wallet_address))
-      : clean(d.usdt_wallet_address);
+      : (clean(d.usdt_wallet_address) || clean(d.usdt_bep20_address));
   if (!addr) return 'Please add your USDT wallet address before withdrawing.';
   const problem = addressProblem(addr, network);
   if (problem) return `${problem} Please update your USDT address; withdrawals are paid on ${network}.`;
@@ -146,7 +146,7 @@ function inrDestinations(details) {
   const holder = clean(d.account_holder_name);
   const phone = clean(d.phone_number);
   if (account && ifsc && holder) {
-    out.BANK = { method: 'BANK', account_holder_name: holder, account_number: account, ifsc_code: ifsc, bank_name: clean(d.bank_name) || null, phone_number: phone || null };
+    out.BANK = { method: 'BANK', account_holder_name: holder, account_number: account, ifsc_code: ifsc, bank_name: clean(d.bank_name) || null, phone_number: phone || null, upi_id: clean(d.upi_id) || null };
   }
   const upi = clean(d.upi_id);
   // Saved before UPI had its own name: the shared name belongs to UPI when there is no bank account.
@@ -254,10 +254,19 @@ function checkUsdt(b, networkSetting) {
   const errors = {};
   const set = {};
 
+  const clearTrc = b.usdt_trc20_address !== undefined && clean(b.usdt_trc20_address) === '';
+  const clearBep = b.usdt_bep20_address !== undefined && clean(b.usdt_bep20_address) === '';
   const hasTrc = b.usdt_trc20_address !== undefined && clean(b.usdt_trc20_address) !== '';
   const hasBep = b.usdt_bep20_address !== undefined && clean(b.usdt_bep20_address) !== '';
   const hasLegacy = b.usdt_wallet_address !== undefined && clean(b.usdt_wallet_address) !== '';
 
+  if (clearTrc) {
+    set.usdt_trc20_address = '';
+    set.usdt_wallet_address = '';
+  }
+  if (clearBep) {
+    set.usdt_bep20_address = '';
+  }
   if (hasTrc) {
     const trc = clean(b.usdt_trc20_address);
     const problem = addressProblem(trc, 'TRC20');
@@ -275,14 +284,10 @@ function checkUsdt(b, networkSetting) {
     if (problem) errors.usdt_bep20_address = problem;
     else {
       set.usdt_bep20_address = bep;
-      if (!set.usdt_wallet_address) {
-        set.usdt_wallet_address = bep;
-        set.usdt_network = 'BEP20';
-        set.usdt_saved_network = 'BEP20';
-      }
+      if (!set.usdt_saved_network) set.usdt_saved_network = 'BEP20';
     }
   }
-  if (hasLegacy || (!hasTrc && !hasBep)) {
+  if (hasLegacy || (!hasTrc && !hasBep && !clearTrc && !clearBep)) {
     const address = clean(b.usdt_wallet_address);
     const requestedNet = clean(b.usdt_network || b.network).toUpperCase();
     const detectedNet = /^T/.test(address)
@@ -295,11 +300,19 @@ function checkUsdt(b, networkSetting) {
       const problem = addressProblem(address, targetNet);
       if (problem) errors.usdt_wallet_address = problem;
       else {
-        set.usdt_wallet_address = address;
-        set.usdt_network = targetNet;
-        set.usdt_saved_network = targetNet;
-        if (targetNet === 'TRC20') set.usdt_trc20_address = address;
-        if (targetNet === 'BEP20') set.usdt_bep20_address = address;
+        if (targetNet === 'TRC20') {
+          set.usdt_trc20_address = address;
+          set.usdt_wallet_address = address;
+          set.usdt_network = 'TRC20';
+          set.usdt_saved_network = 'TRC20';
+        } else if (targetNet === 'BEP20') {
+          set.usdt_bep20_address = address;
+          set.usdt_saved_network = 'BEP20';
+        } else {
+          set.usdt_wallet_address = address;
+          set.usdt_network = targetNet;
+          set.usdt_saved_network = targetNet;
+        }
       }
     }
   }
