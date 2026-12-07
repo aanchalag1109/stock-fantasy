@@ -281,5 +281,7 @@ module.exports = {
   isUsernameTaken,
   resolveForSignup,
   resolveForUpdate,
+  countryCodeFromMobile,
+  deterministicBotBaseline,
   buildPublicProfile,
 };
