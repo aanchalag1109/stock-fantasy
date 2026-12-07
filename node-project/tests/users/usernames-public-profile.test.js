@@ -260,5 +260,25 @@ describe('signup, edit username, check-username, and public profile', () => {
       contests_won: 2,
       rank: 1,
     });
+
+    // Bot public profile returns consistent realistic stats + win_rate + country_code
+    const botId = new ObjectId();
+    db.users.push({
+      _id: botId,
+      old_id: 777,
+      name: 'Rohan Desai',
+      username: 'rohan_desai_21',
+      is_test_user: true,
+      created_at: new Date('2025-11-15T00:00:00Z'),
+    });
+    const botRes1 = await request(app).get('/api/v1/profile/public/rohan_desai_21');
+    const botRes2 = await request(app).get('/api/v1/profile/public/rohan_desai_21');
+    assert.equal(botRes1.status, 200);
+    assert.deepEqual(botRes1.body.profile, botRes2.body.profile, 'bot profile must stay consistent across views');
+    assert.equal(botRes1.body.profile.country_code, 'IN');
+    assert.ok(botRes1.body.profile.total_seasons_played >= 3 && botRes1.body.profile.total_seasons_played <= 40);
+    assert.ok(botRes1.body.profile.total_contests_joined >= botRes1.body.profile.total_seasons_played);
+    assert.ok(botRes1.body.profile.total_contests_won >= 1);
+    assert.ok(botRes1.body.profile.win_rate > 0);
   });
 });

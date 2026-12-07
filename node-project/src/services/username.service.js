@@ -221,18 +221,42 @@ function countryCodeFromMobile(mobile) {
   return digits.length === 10 ? 'IN' : null;
 }
 
+function deterministicBotBaseline(user) {
+  if (!user || !user.is_test_user) return { base_seasons_played: 0, base_contests_joined: 0, base_contests_won: 0, base_winnings: 0 };
+  if (user.bot_stats && user.bot_stats.base_contests_joined > 0) return user.bot_stats;
+  const seedStr = String(user._id || user.old_id || user.username || 'bot');
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i += 1) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const seasons = 3 + (h % 38); // 3..40
+  const joined = Math.max(seasons, 5 + ((h >>> 6) % 146)); // 5..150, >= seasons
+  const winPct = 10 + ((h >>> 14) % 36); // 10..45%
+  const won = Math.max(1, Math.round((joined * winPct) / 100));
+  const avgPrize = 25 + ((h >>> 20) % 95);
+  return {
+    base_seasons_played: seasons,
+    base_contests_joined: joined,
+    base_contests_won: won,
+    base_winnings: won * avgPrize,
+  };
+}
+
 function buildPublicProfile(user, stats = {}) {
-  const joined = stats.contests_joined || 0;
-  const won = stats.contests_won || 0;
-  const seasons = stats.total_seasons_played || 0;
-  const winnings = Math.round((Number(stats.total_winnings) || 0) * 100) / 100;
+  const base = deterministicBotBaseline(user);
+  const joined = (Number(base.base_contests_joined) || 0) + (stats.contests_joined || 0);
+  const won = (Number(base.base_contests_won) || 0) + (stats.contests_won || 0);
+  const seasons = (Number(base.base_seasons_played) || 0) + (stats.total_seasons_played || 0);
+  const winnings = Math.round(((Number(base.base_winnings) || 0) + (Number(stats.total_winnings) || 0)) * 100) / 100;
+  const winRate = joined > 0 ? Math.round((won / joined) * 1000) / 10 : 0;
   const memberSince = user.created_at || null;
   return {
     id: publicId(user),
     username: user.username || null,
     name: user.name || 'User',
     profile_image: absoluteUrl(user.profile_image),
-    country_code: countryCodeFromMobile(user.mobile),
+    country_code: user.country_code || countryCodeFromMobile(user.mobile) || (user.is_test_user ? 'IN' : null),
     portfolio_score: user.portfolio_score || 0,
     member_since: memberSince,
     joined_at: memberSince,
@@ -240,6 +264,7 @@ function buildPublicProfile(user, stats = {}) {
     total_contests_joined: joined,
     contests_won: won,
     total_contests_won: won,
+    win_rate: winRate,
     total_seasons_played: seasons,
     total_winnings: winnings,
   };

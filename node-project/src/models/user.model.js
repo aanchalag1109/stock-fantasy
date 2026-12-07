@@ -45,6 +45,13 @@ const userSchema = new mongoose.Schema({
   admin_role_id: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminRole', default: null },
   admin_status: { type: String, enum: ['active', 'disabled'], default: 'active' },
   is_test_user: { type: Boolean, default: false, index: true },
+  country_code: { type: String, default: null },
+  bot_stats: {
+    base_seasons_played: { type: Number, default: 0 },
+    base_contests_joined: { type: Number, default: 0 },
+    base_contests_won: { type: Number, default: 0 },
+    base_winnings: { type: Number, default: 0 },
+  },
   age: { type: Number, default: null },
   gender: { type: String, default: null },
   remember_token: { type: String, default: null },
