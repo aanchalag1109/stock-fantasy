@@ -198,7 +198,7 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(byId.status, 200);
     assert.equal(byId.body.profile.username, 'kapil_sanghavi');
 
-    const winnersRes = await request(app).get('/api/v1/winners');
+    const winnersRes = await request(app).get('/api/v1/winners?type=top');
     assert.equal(winnersRes.status, 200, winnersRes.text);
     assert.equal(winnersRes.body.success, true);
     assert.equal(winnersRes.body.winners.length, 1);

@@ -1901,8 +1901,12 @@ const getWinners = async (req, res) => {
       if (!c) return res.json({ success: true, winners: [], total: 0 });
       filter.contest_id = { $in: keysOf(c) };
     }
+    const type = String(req.query.type || 'recent').trim().toLowerCase();
+    const sortOrder = type === 'top'
+      ? { prize_amount: -1, results_calculated_at: -1, created_at: -1 }
+      : { results_calculated_at: -1, prize_amount: -1, created_at: -1 };
     const entries = await ContestEntry.find(filter)
-      .sort({ results_calculated_at: -1, prize_amount: -1, created_at: -1 })
+      .sort(sortOrder)
       .limit(limit)
       .lean();
     if (!entries.length) return res.json({ success: true, winners: [], total: 0 });
