@@ -52,14 +52,25 @@ function loadCsvEntries() {
 async function run() {
   await mongoose.connect(process.env.MONGODB_URI);
 
-  // Ensure all real users have lowercase usernames
-  const upperReal = await User.find({ is_test_user: { $ne: true }, username: /[A-Z]/ }).select('_id username').lean();
-  let lowercasedReal = 0;
-  for (const u of upperReal) {
-    const lower = normalizeUsername(u.username);
-    if (lower && lower !== u.username) {
-      await User.updateOne({ _id: u._id }, { $set: { username: lower } }).catch(() => {});
-      lowercasedReal += 1;
+  // Normalize all existing usernames to lowercase and deduplicate any case-insensitive collisions (keep oldest)
+  const allWithUsername = await User.find({ username: { $ne: null } })
+    .select('_id username created_at')
+    .sort({ created_at: 1, _id: 1 })
+    .lean();
+  const seenUsernames = new Set();
+  let lowercasedOrDeduped = 0;
+  for (const u of allWithUsername) {
+    let target = normalizeUsername(u.username);
+    if (!target) continue;
+    if (seenUsernames.has(target)) {
+      let n = 1;
+      while (seenUsernames.has(`${target.slice(0, 26)}_${n}`)) n += 1;
+      target = `${target.slice(0, 26)}_${n}`;
+    }
+    seenUsernames.add(target);
+    if (target !== u.username) {
+      await User.updateOne({ _id: u._id }, { $set: { username: target } });
+      lowercasedOrDeduped += 1;
     }
   }
 
@@ -100,7 +111,7 @@ async function run() {
     }
   }
 
-  console.log(JSON.stringify({ total_bots: bots.length, updated, lowercasedReal, csv_usernames_loaded: csvEntries.length }));
+  console.log(JSON.stringify({ total_bots: bots.length, updated, lowercasedOrDeduped, csv_usernames_loaded: csvEntries.length }));
   await mongoose.disconnect();
 }
 
