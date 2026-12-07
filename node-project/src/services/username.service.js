@@ -13,7 +13,7 @@ const { publicId, absoluteUrl } = require('../helpers/mobile-compat');
 
 const MIN_LENGTH = 3;
 const MAX_LENGTH = 30;
-const USERNAME_REGEX = /^[a-z0-9_]+$/;
+const USERNAME_REGEX = /^[a-z0-9_.]+$/;
 
 const RESERVED_WORDS = new Set([
   'admin', 'administrator', 'superadmin', 'moderator', 'mod', 'support', 'help',
@@ -64,14 +64,14 @@ function containsBadWord(rawUsername) {
   const lower = normalizeUsername(rawUsername);
   if (!lower) return false;
 
-  const tokens = lower.split(/_+/).filter(Boolean);
+  const tokens = lower.split(/[_.]+/).filter(Boolean);
   for (const token of tokens) {
     const plain = deLeet(token);
     if (RESERVED_WORDS.has(token) || RESERVED_WORDS.has(plain)) return 'reserved';
     if (SHORT_EXACT_BAD_WORDS.has(token) || SHORT_EXACT_BAD_WORDS.has(plain)) return 'bad_word';
   }
 
-  const collapsed = lower.replace(/_/g, '');
+  const collapsed = lower.replace(/[_.]/g, '');
   const collapsedPlain = deLeet(collapsed);
   if (RESERVED_WORDS.has(collapsed) || RESERVED_WORDS.has(collapsedPlain)) return 'reserved';
 
@@ -94,10 +94,10 @@ function validateUsername(raw) {
     return `Username must be ${MIN_LENGTH}–${MAX_LENGTH} characters.`;
   }
   if (!USERNAME_REGEX.test(value)) {
-    return 'Username can only contain lowercase letters, numbers, and underscores (_).';
+    return 'Username can only contain lowercase letters, numbers, dots (.), and underscores (_).';
   }
-  if (/^_|_$/.test(value) || /__/.test(value)) {
-    return 'Username cannot start or end with an underscore or contain consecutive underscores.';
+  if (/^[._]|[._]$/.test(value) || /[._]{2}/.test(value)) {
+    return 'Username cannot start or end with a dot/underscore or contain consecutive dots/underscores.';
   }
   const reason = containsBadWord(value);
   if (reason === 'reserved') {
@@ -148,10 +148,15 @@ async function generateUniqueUsername(baseName, isTaken) {
   return fallback;
 }
 
+const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 async function isUsernameTaken(User, username, excludeUserId = null) {
+  const normalized = normalizeUsername(username);
+  if (!normalized) return false;
+  const matcher = { $regex: new RegExp(`^${escapeRegExp(normalized)}$`, 'i') };
   const query = excludeUserId
-    ? { username, _id: { $ne: excludeUserId } }
-    : { username };
+    ? { username: matcher, _id: { $ne: excludeUserId } }
+    : { username: matcher };
   return Boolean(await User.findOne(query).select('_id').lean());
 }
 

@@ -43,6 +43,7 @@ function matches(doc, f = {}) {
         if (op === '$gt') return v != null && v > arg;
         if (op === '$type') return typeof v === 'number';
         if (op === '$in') return arg.some((a) => same(v, a));
+        if (op === '$regex') return new RegExp(arg).test(String(v ?? ''));
         throw new Error(`unsupported ${op}`);
       });
     }
@@ -111,6 +112,7 @@ describe('username validation & bad-word filter', () => {
     assert.match(usernameService.validateUsername('superadmin'), /reserved/);
     assert.match(usernameService.validateUsername('probtrade'), /reserved/);
     assert.equal(usernameService.validateUsername('raj_thapar_07'), null);
+    assert.equal(usernameService.validateUsername('vikram.vyas'), null);
   });
 });
 
@@ -280,5 +282,17 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.ok(botRes1.body.profile.total_contests_joined >= botRes1.body.profile.total_seasons_played);
     assert.ok(botRes1.body.profile.total_contests_won >= 1);
     assert.ok(botRes1.body.profile.win_rate > 0);
+
+    // Signup and profile update block usernames already taken by bots or real users (case-insensitive)
+    await api('/send-otp', { mobile: '9876543211', purpose: 'signup' });
+    const dupBotSignup = await api('/register', {
+      name: 'New User', email: 'new@x.com', mobile: '9876543211', otp: OTP, password: 'secret123', username: 'Rohan_Desai_21',
+    });
+    assert.equal(dupBotSignup.status, 409);
+
+    const dupUpdate = await request(app).post('/api/v1/update-profile')
+      .field('user_id', '42').field('name', 'Kapil Sanghavi').field('email', 'kapil@secret.com').field('mobile', '9999988888')
+      .field('username', 'Rohan_Desai_21');
+    assert.equal(dupUpdate.status, 409);
   });
 });
