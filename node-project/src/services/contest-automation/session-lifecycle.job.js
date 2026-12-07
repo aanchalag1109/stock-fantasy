@@ -177,6 +177,19 @@ async function runSessionLifecycle(now = new Date()) {
     { $set: { status: 'completed' } },
   );
 
+  // Ensure all non-cancelled contests of completed sessions move out of 'live'/'active' once end_time passes
+  const completedSessions = await LeagueSession.find({
+    status: 'completed',
+    run_all_active: { $ne: true },
+    end_time: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+  }).select('_id old_id').lean();
+  if (completedSessions.length) {
+    await Contest.updateMany(
+      { league_session_id: { $in: completedSessions.flatMap(keysOf) }, status: { $nin: ['cancelled', 'completed'] } },
+      { $set: { status: 'completed' } },
+    );
+  }
+
   let started = 0;
   for (const session of await LeagueSession.find({ status: 'live', start_prices_captured_at: null, run_all_active: { $ne: true } }).lean()) {
     if (await captureStart(session, now)) started += 1;

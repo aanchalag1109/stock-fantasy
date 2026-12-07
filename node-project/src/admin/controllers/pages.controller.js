@@ -790,10 +790,16 @@ const pendingPrizes = {
     const days = parseInt(req.query.days, 10) || 7;
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const contestFilter = { created_at: { $gte: since } };
-    if (filter === 'pending') contestFilter.prizes_distributed = { $ne: true };
+    if (filter === 'pending') {
+      contestFilter.prizes_distributed = { $ne: true };
+      contestFilter.status = { $ne: 'cancelled' };
+    }
     if (filter === 'paid') contestFilter.prizes_distributed = true;
-    const contests = await Contest.find(contestFilter).sort({ created_at: -1 }).limit(200).lean();
+    let contests = await Contest.find(contestFilter).sort({ created_at: -1 }).limit(200).lean();
     await withCurrentPools(contests); // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): current pool (actual joins once live)
+    if (filter === 'pending') {
+      contests = contests.filter((c) => Number(c.prize_pool || 0) > 0);
+    }
     const sessionIds = [...new Set(contests.map(c => String(c.league_session_id)).filter(Boolean))];
     // NEW IMPLEMENTATION — NODE.JS PROJECT: old numeric session ids crashed this query (CastError)
     const sessions = await LeagueSession.find({ $or: [
@@ -805,7 +811,15 @@ const pendingPrizes = {
     const grouped = {};
     contests.forEach(c => {
       const key = String(c.league_session_id || 'none');
-      if (!grouped[key]) grouped[key] = { session: byId[key] || { name: 'Unassigned', _id: key }, contests: [], has_pending: false };
+      const sess = byId[key] || { name: 'Unassigned', _id: key };
+      if (!c.prizes_distributed) {
+        if (!sess.status || sess.status === 'upcoming') c.pending_reason = 'Session upcoming';
+        else if (sess.status === 'live') c.pending_reason = 'Session live';
+        else if (sess.status === 'completed' && !sess.end_prices_captured_at) c.pending_reason = 'Missing end prices';
+        else if (!c.is_calculated) c.pending_reason = 'Waiting calculation';
+        else c.pending_reason = 'Ready to pay';
+      }
+      if (!grouped[key]) grouped[key] = { session: sess, contests: [], has_pending: false };
       grouped[key].contests.push(c);
       if (!c.prizes_distributed) grouped[key].has_pending = true;
     });
