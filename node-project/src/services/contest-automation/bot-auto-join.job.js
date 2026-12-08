@@ -23,9 +23,15 @@ const formats = require('../contest-formats');
 const FINAL_FLUSH_MS = 60 * 1000;
 
 function triggerTimeFor(contest, session) {
-  if (contest.bot_join_at) return new Date(contest.bot_join_at);
   const mins = Number(contest.bot_join_minutes_before) > 0 ? Number(contest.bot_join_minutes_before) : 30;
-  return new Date(new Date(session.start_time).getTime() - mins * 60000);
+  let trigger = contest.bot_join_at
+    ? new Date(contest.bot_join_at)
+    : new Date(new Date(session.start_time).getTime() - mins * 60000);
+  if (session && session.user_joining_start_time) {
+    const regOpen = new Date(session.user_joining_start_time);
+    if (!Number.isNaN(regOpen.getTime()) && regOpen > trigger) trigger = regOpen;
+  }
+  return trigger;
 }
 
 /**

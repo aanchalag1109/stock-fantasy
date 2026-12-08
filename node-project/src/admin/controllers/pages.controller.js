@@ -786,16 +786,20 @@ const liveManagement = {
 
 const pendingPrizes = {
   index: async (req, res) => {
-    const filter = req.query.filter || 'pending';
-    const days = parseInt(req.query.days, 10) || 7;
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const rawFilter = String(req.query.filter || 'pending').toLowerCase();
+    const filter = ['pending', 'paid', 'all'].includes(rawFilter) ? rawFilter : 'pending';
+    const days = Math.max(1, parseInt(req.query.days, 10) || 7);
+    const istNow = new Date(Date.now() + 330 * 60 * 1000);
+    istNow.setUTCHours(0, 0, 0, 0);
+    const todayIst = new Date(istNow.getTime() - 330 * 60 * 1000);
+    const since = new Date(todayIst.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
     const contestFilter = { created_at: { $gte: since } };
     if (filter === 'pending') {
       contestFilter.prizes_distributed = { $ne: true };
       contestFilter.status = { $ne: 'cancelled' };
     }
     if (filter === 'paid') contestFilter.prizes_distributed = true;
-    let contests = await Contest.find(contestFilter).sort({ created_at: -1 }).limit(200).lean();
+    let contests = await Contest.find(contestFilter).sort({ created_at: -1 }).limit(300).lean();
     await withCurrentPools(contests); // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): current pool (actual joins once live)
     if (filter === 'pending') {
       contests = contests.filter((c) => Number(c.prize_pool || 0) > 0);
@@ -812,6 +816,7 @@ const pendingPrizes = {
     contests.forEach(c => {
       const key = String(c.league_session_id || 'none');
       const sess = byId[key] || { name: 'Unassigned', _id: key };
+      if (filter === 'pending' && sess.status !== 'completed') return;
       if (!c.prizes_distributed) {
         if (!sess.status || sess.status === 'upcoming') c.pending_reason = 'Session upcoming';
         else if (sess.status === 'live') c.pending_reason = 'Session live';

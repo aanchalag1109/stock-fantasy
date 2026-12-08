@@ -130,4 +130,19 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
     assert.deepEqual(after, { contests: 0, bots_joined: 0 });
     assert.equal(db.entries.length, 10);
   });
+
+  test('respects exact bot_join_at and session user_joining_start_time', async () => {
+    db.sessions[0].user_joining_start_time = new Date(startTime.getTime() - 15 * 60000); // reg opens T-15m
+    db.contests[0].bot_join_minutes_before = 30; // would be T-30m, but clamped to reg open T-15m
+
+    const beforeReg = await runBotAutoJoin(new Date(startTime.getTime() - 20 * 60000));
+    assert.deepEqual(beforeReg, { contests: 0, bots_joined: 0 });
+
+    db.contests[0].bot_join_at = new Date(startTime.getTime() - 10 * 60000); // exact time T-10m
+    const beforeExact = await runBotAutoJoin(new Date(startTime.getTime() - 12 * 60000));
+    assert.deepEqual(beforeExact, { contests: 0, bots_joined: 0 });
+
+    const atExact = await runBotAutoJoin(new Date(startTime.getTime() - 9 * 60000));
+    assert.ok(atExact.bots_joined >= 1);
+  });
 });

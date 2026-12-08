@@ -166,7 +166,7 @@ async function distributeContest(contestId) {
         notify('winnings_credited', {
           user: result.user,
           dedupeKey: `winnings:${txId}`,
-          params: { amount, contestLabel: `${formats.labelFor(contest)} contest #${label}`, sessionName: session.name }, // NEW IMPLEMENTATION — NODE.JS PROJECT: "H2H", "4x", …
+          params: { amount, contestLabel: `${formats.labelFor(contest)} contest`, sessionName: session.name }, // NEW IMPLEMENTATION — NODE.JS PROJECT: "H2H", "4x", …
           data: { screen: 'contest', contest_id: label, session_id: publicId(session), transaction_id: txId },
         });
       }

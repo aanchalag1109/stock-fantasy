@@ -129,10 +129,11 @@ async function refundEntries(contest, label) {
     });
     if (!result.credited) continue;
     refunded += 1;
+    const formats = require('./contest-formats');
     notify('refund_credited', {
       user: result.user,
       dedupeKey: `refund:txn:${result.transaction._id}`,
-      params: { amount, contestLabel: label, toWinnings, toDeposit },
+      params: { amount, contestLabel: `${formats.labelFor(contest)} contest`, toWinnings, toDeposit },
       data: { screen: 'wallet', contest_id: label },
     });
   }

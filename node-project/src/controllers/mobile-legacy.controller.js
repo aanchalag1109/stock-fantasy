@@ -273,7 +273,7 @@ const calculateResults = async (req, res) => {
           notify('winnings_credited', {
             user: user || winner.user_id,
             dedupeKey: `winnings:${txId}`,
-            params: { amount, contestLabel: `${String(contest.category || '').toUpperCase()} contest #${publicId(contest)}`, sessionName: session && session.name },
+            params: { amount, contestLabel: `${String(contest.category || '').toUpperCase()} contest`, sessionName: session && session.name },
             data: { screen: 'contest', contest_id: publicId(contest), session_id: session ? publicId(session) : null, transaction_id: txId },
           });
         }

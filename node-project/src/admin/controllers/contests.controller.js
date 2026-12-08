@@ -117,6 +117,14 @@ function datetimeLocal(date) {
   return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`;
 }
 
+function parseIstDatetime(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const iso = /(Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s.replace(' ', 'T')}+05:30`;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function sessionOption(session) {
   const start = istParts(session.start_time);
   const end = istParts(session.end_time);
@@ -313,7 +321,16 @@ async function findUser(id) {
   return null;
 }
 
-function contestPayload(body, fields, pools) {
+function contestPayload(body, fields, pools, session = null) {
+  const botTimeType = String(body.bot_time_type || '').trim();
+  let botJoinAt = null;
+  if (botTimeType === 'exact') {
+    botJoinAt = parseIstDatetime(body.bot_join_at);
+  } else if (botTimeType === 'joining') {
+    botJoinAt = session && session.user_joining_start_time ? new Date(session.user_joining_start_time) : null;
+  } else if (!botTimeType && body.bot_join_at) {
+    botJoinAt = parseIstDatetime(body.bot_join_at);
+  }
   return {
     category: body.category,
     entry_fee: fields.entryFee,
@@ -330,6 +347,7 @@ function contestPayload(body, fields, pools) {
     pin_order: phpInt(body.pin_order, 0),
     bot_count: phpInt(body.bot_count, 0),
     bot_join_minutes_before: phpInt(body.bot_join_minutes_before, 30),
+    bot_join_at: botJoinAt,
     // NEW IMPLEMENTATION — NODE.JS PROJECT: create a fresh copy when this contest fills up
     auto_create_on_full: isPinned(body.auto_create_on_full),
     prize_distribution: buildPrizeDistribution(body, body.category, pools.totalWinners, pools.prizePool, pools.contestLike),
@@ -488,9 +506,9 @@ const store = async (req, res) => {
       });
     }
     const pools = poolFrom(req.body, fields);
-    const payload = contestPayload(req.body, fields, pools);
     const created = [];
     for (const session of sessions) {
+      const payload = contestPayload(req.body, fields, pools, session);
       const contest = await Contest.create({
         ...payload,
         league_session_id: session._id,
@@ -649,7 +667,7 @@ const update = async (req, res) => {
       });
     }
     const pools = poolFrom(req.body, fields);
-    const payload = contestPayload(req.body, fields, pools);
+    const payload = contestPayload(req.body, fields, pools, session);
     if (session) payload.league_session_id = session._id;
     // NEW IMPLEMENTATION — NODE.JS PROJECT: a fixed prize table that players joined for stays as it is.
     if (joined > 0 && formats.isFixedPool(contest) && Array.isArray(contest.prize_distribution) && contest.prize_distribution.length) {
