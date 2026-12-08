@@ -9,45 +9,12 @@
  */
 
 require('dotenv').config();
-const fs = require('fs');
-const path = require('path');
 const mongoose = require('mongoose');
 const User = require('../src/models/user.model');
-const { deterministicBotBaseline, normalizeUsername, validateUsername } = require('../src/services/username.service');
+const { deterministicBotBaseline, normalizeUsername } = require('../src/services/username.service');
+const { loadBotCsvEntries: loadCsvEntries } = require('../src/services/bot-generator.service');
 
 const ALT_COUNTRIES = ['AE', 'SG', 'US', 'GB'];
-const COUNTRY_MAP = {
-  india: 'IN',
-  'united states': 'US',
-  usa: 'US',
-  'united kingdom': 'GB',
-  uk: 'GB',
-  singapore: 'SG',
-  uae: 'AE',
-  'united arab emirates': 'AE',
-};
-
-function loadCsvEntries() {
-  const candidates = [
-    path.join(__dirname, '..', 'bot_usernames.csv'),
-    path.join(__dirname, '..', '..', 'bot_usernames.csv'),
-  ];
-  for (const file of candidates) {
-    if (!fs.existsSync(file)) continue;
-    return fs.readFileSync(file, 'utf8')
-      .split(/\r?\n/)
-      .map((line) => {
-        const [rawUser, rawCountry] = line.split(',').map((s) => (s || '').trim());
-        if (!rawUser || rawUser.toLowerCase() === 'username') return null;
-        const username = normalizeUsername(rawUser);
-        if (validateUsername(username)) return null;
-        const country_code = COUNTRY_MAP[(rawCountry || '').toLowerCase()] || null;
-        return { username, country_code };
-      })
-      .filter(Boolean);
-  }
-  return [];
-}
 
 async function run() {
   await mongoose.connect(process.env.MONGODB_URI);

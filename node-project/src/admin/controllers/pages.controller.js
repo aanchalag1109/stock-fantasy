@@ -1038,22 +1038,9 @@ const testing = {
     });
   },
   generate: async (req, res) => {
-    const docs = [];
-    const hash = await bcrypt.hash('password', 8);
-    const stamp = Date.now();
-    for (let i = 0; i < 100; i++) {
-      docs.push({
-        name: `Test User ${stamp}-${i + 1}`,
-        email: `test${stamp}${i}@probtrade.local`,
-        mobile: `9${String(stamp).slice(-8)}${String(i).padStart(2, '0')}`.slice(0, 15),
-        password: hash,
-        is_test_user: true,
-        deposit_balance: 10000,
-        winnings_balance: 0,
-      });
-    }
-    await User.insertMany(docs, { ordered: false }).catch(() => {});
-    req.flash('success', 'Generated test users');
+    const { generateBotUsers } = require('../../services/bot-generator.service');
+    await generateBotUsers(100);
+    req.flash('success', 'Generated 100 bot users');
     res.redirect('/testing/test-users');
   },
   bulkDelete: async (req, res) => {
