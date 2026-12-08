@@ -1867,77 +1867,77 @@ const getPublicProfile = async (req, res) => {
     }
     const userKeys = keysOf(user);
     const [entries, winTxs] = await Promise.all([
-      ContestEntry.find({ user_id: { $in: userKeys } }).select('_id old_id contest_id session_id prize_amount').lean(),
+      ContestEntry.find({ user_id: { $in: userKeys } }).select('_id old_id contest_id session_id prize_amount status').lean(),
       Transaction.find({ user_id: { $in: userKeys }, type: 'winnings', status: 'success', amount: { $gt: 0 } }).select('amount entry_id contest_id').lean(),
     ]);
-    const contestsJoined = entries.length;
-    let totalWinnings = 0;
-    const seasons = new Set();
-    const entryById = new Map();
-    const entriesByContest = new Map();
-    const wonKeys = new Set();
 
-    const addContestEntry = (key, entryId) => {
-      if (!key) return;
-      const k = String(key);
-      if (!entriesByContest.has(k)) entriesByContest.set(k, []);
-      entriesByContest.get(k).push(entryId);
+    const rawContestIds = [...new Set(entries.map((e) => e.contest_id).filter(Boolean))];
+    const contestOids = rawContestIds.filter((id) => /^[0-9a-fA-F]{24}$/.test(String(id)));
+    const contestNums = rawContestIds.filter((id) => /^\d+$/.test(String(id)) && String(id).length < 24).map(Number);
+    const contestClauses = [...(contestOids.length ? [{ _id: { $in: contestOids } }] : []), ...(contestNums.length ? [{ old_id: { $in: contestNums } }] : [])];
+    const contestByKey = new Map();
+    if (contestClauses.length) {
+      const contests = await Contest.find({ $or: contestClauses }).select('_id old_id status league_session_id').lean();
+      contests.forEach((c) => keysOf(c).forEach((k) => contestByKey.set(String(k), c)));
+    }
+
+    const canonicalContestKey = (ref) => {
+      if (ref == null) return null;
+      const c = contestByKey.get(String(ref));
+      return c ? String(c._id) : String(ref);
     };
 
+    const joinedContests = new Set();
+    const seasons = new Set();
+    const entryContestMap = new Map();
+    const wonContests = new Set();
+    let totalWinnings = 0;
+
     entries.forEach((e) => {
-      const eid = String(e._id);
-      if (e.session_id != null) seasons.add(String(e.session_id));
-      entryById.set(eid, eid);
-      if (e.old_id != null) entryById.set(String(e.old_id), eid);
-      addContestEntry(e.contest_id, eid);
+      if (e.status === 'cancelled') return;
+      const contest = e.contest_id != null ? contestByKey.get(String(e.contest_id)) : null;
+      if (contest && contest.status === 'cancelled') return;
+
+      const cKey = canonicalContestKey(e.contest_id);
+      if (cKey) joinedContests.add(cKey);
+      const sessKey = e.session_id != null ? String(e.session_id) : (contest && contest.league_session_id != null ? String(contest.league_session_id) : null);
+      if (sessKey) seasons.add(sessKey);
+
+      if (cKey) {
+        entryContestMap.set(String(e._id), cKey);
+        if (e.old_id != null) entryContestMap.set(String(e.old_id), cKey);
+      }
+
       const prize = Number(e.prize_amount) || 0;
       if (prize > 0) {
-        wonKeys.add(eid);
+        if (cKey) wonContests.add(cKey);
         totalWinnings += prize;
       }
     });
 
+    const contestsJoined = joinedContests.size;
+
     if (winTxs.length > 0) {
       totalWinnings = winTxs.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-      const missingContestRefs = [...new Set(
-        winTxs
-          .filter((t) => !(t.entry_id != null && entryById.has(String(t.entry_id))) && t.contest_id != null && !entriesByContest.has(String(t.contest_id)))
-          .map((t) => t.contest_id),
-      )];
-      if (missingContestRefs.length > 0 && entries.length > 0) {
-        const entryContestIds = [...new Set(entries.map((e) => e.contest_id).filter(Boolean))];
-        const oids = entryContestIds.filter((id) => /^[0-9a-fA-F]{24}$/.test(String(id)));
-        const nums = entryContestIds.filter((id) => /^\d+$/.test(String(id)) && String(id).length < 24).map(Number);
-        const clauses = [...(oids.length ? [{ _id: { $in: oids } }] : []), ...(nums.length ? [{ old_id: { $in: nums } }] : [])];
-        if (clauses.length) {
-          const contests = await Contest.find({ $or: clauses }).select('_id old_id').lean();
-          contests.forEach((c) => {
-            const list = entriesByContest.get(String(c._id)) || (c.old_id != null ? entriesByContest.get(String(c.old_id)) : null);
-            if (list) keysOf(c).forEach((k) => { if (!entriesByContest.has(String(k))) entriesByContest.set(String(k), list); });
-          });
-        }
-      }
-
       let unlinkedWins = 0;
       winTxs.forEach((t) => {
-        const matchedEntry = t.entry_id != null ? entryById.get(String(t.entry_id)) : null;
-        if (matchedEntry) {
-          wonKeys.add(matchedEntry);
+        const entryContest = t.entry_id != null ? entryContestMap.get(String(t.entry_id)) : null;
+        if (entryContest) {
+          wonContests.add(entryContest);
           return;
         }
-        const contestEntries = t.contest_id != null ? entriesByContest.get(String(t.contest_id)) : null;
-        if (contestEntries) {
-          const unwon = contestEntries.find((eid) => !wonKeys.has(eid));
-          if (unwon) wonKeys.add(unwon);
+        const txContest = canonicalContestKey(t.contest_id);
+        if (txContest && joinedContests.has(txContest)) {
+          wonContests.add(txContest);
           return;
         }
         if (t.entry_id == null && t.contest_id == null) unlinkedWins += 1;
       });
-      if (wonKeys.size === 0 && unlinkedWins > 0) {
-        for (let i = 0; i < Math.min(contestsJoined, unlinkedWins); i += 1) wonKeys.add(`unlinked:${i}`);
+      if (wonContests.size === 0 && unlinkedWins > 0) {
+        for (let i = 0; i < Math.min(contestsJoined, unlinkedWins); i += 1) wonContests.add(`unlinked:${i}`);
       }
     }
-    const contestsWon = contestsJoined > 0 ? Math.min(contestsJoined, wonKeys.size) : 0;
+    const contestsWon = contestsJoined > 0 ? Math.min(contestsJoined, wonContests.size) : 0;
     return res.json({
       success: true,
       profile: usernameService.buildPublicProfile(user, {

@@ -181,18 +181,22 @@ describe('signup, edit username, check-username, and public profile', () => {
     });
     const sessId = new ObjectId();
     const contestId = new ObjectId();
+    const contest2Id = new ObjectId();
     const b1Id = new ObjectId();
     const e1Id = new ObjectId();
     db.sessions.push({ _id: sessId, old_id: 595, name: 'Test us' });
-    db.contests.push({ _id: contestId, old_id: 1170, category: 'mega', league_session_id: sessId });
+    db.contests.push(
+      { _id: contestId, old_id: 1170, category: 'mega', league_session_id: sessId },
+      { _id: contest2Id, old_id: 1171, category: 'mega', league_session_id: 's2' },
+    );
     db.baskets.push({ _id: b1Id, serial_no: 'B1' });
     db.entries.push(
       { _id: e1Id, old_id: 901, user_id: uId, contest_id: contestId, session_id: sessId, basket_id: b1Id, rank: 1, prize_amount: 0 },
-      { _id: new ObjectId(), user_id: 42, contest_id: contestId, session_id: 's2', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: 42, contest_id: contest2Id, session_id: 's2', prize_amount: 0 },
     );
     db.transactions.push(
       { _id: new ObjectId(), user_id: uId, contest_id: 1170, entry_id: e1Id, basket_id: b1Id, basket_serial_no: 'B1', type: 'winnings', status: 'success', amount: 32, created_at: new Date('2026-12-03T14:32:00Z') },
-      { _id: new ObjectId(), user_id: 42, contest_id: 1170, type: 'winnings', status: 'success', amount: 16, created_at: new Date('2026-12-03T14:30:00Z') },
+      { _id: new ObjectId(), user_id: 42, contest_id: 1171, type: 'winnings', status: 'success', amount: 16, created_at: new Date('2026-12-03T14:30:00Z') },
     );
 
     const res = await request(app).get('/api/v1/profile/public/kapil_sanghavi');
@@ -316,6 +320,39 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.profile.contests_joined, 2);
     assert.equal(res.body.profile.contests_won, 1);
+    assert.equal(res.body.profile.win_rate, 50);
+  });
+
+  test('public profile counts distinct non-cancelled contests (multiple baskets = 1 contest, cancelled excluded)', async () => {
+    const uId = new ObjectId();
+    db.users.push({ _id: uId, old_id: 5057, name: 'Ram Sharma', username: 'ram_sharma', mobile: '9549965444' });
+    const c1 = new ObjectId();
+    const c2 = new ObjectId();
+    const cCancelled = new ObjectId();
+    db.contests.push(
+      { _id: c1, old_id: 1164, status: 'completed', league_session_id: 's1' },
+      { _id: c2, old_id: 1165, status: 'completed', league_session_id: 's1' },
+      { _id: cCancelled, old_id: 1166, status: 'cancelled', league_session_id: 's_cancelled' },
+    );
+    const e1a = new ObjectId();
+    const e1b = new ObjectId();
+    db.entries.push(
+      { _id: e1a, user_id: uId, contest_id: c1, session_id: 's1', prize_amount: 0 },
+      { _id: e1b, user_id: uId, contest_id: 1164, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: c2, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: cCancelled, session_id: 's_cancelled', prize_amount: 0 },
+    );
+    db.transactions.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: 1164, entry_id: e1a, type: 'winnings', status: 'success', amount: 20 },
+      { _id: new ObjectId(), user_id: uId, contest_id: 1164, entry_id: e1b, type: 'winnings', status: 'success', amount: 20 },
+    );
+    const res = await request(app).get('/api/v1/public-profile/ram_sharma');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.profile.contests_joined, 2);
+    assert.equal(res.body.profile.total_contests_joined, 2);
+    assert.equal(res.body.profile.contests_won, 1);
+    assert.equal(res.body.profile.total_contests_won, 1);
+    assert.equal(res.body.profile.total_seasons_played, 1);
     assert.equal(res.body.profile.win_rate, 50);
   });
 });
