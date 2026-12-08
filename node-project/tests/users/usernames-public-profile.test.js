@@ -295,4 +295,27 @@ describe('signup, edit username, check-username, and public profile', () => {
       .field('username', 'Rohan_Desai_21');
     assert.equal(dupUpdate.status, 409);
   });
+
+  test('public profile deduplicates duplicate/orphan winnings transactions so win_rate never exceeds 100%', async () => {
+    const uId = new ObjectId();
+    db.users.push({ _id: uId, old_id: 99, name: 'Praveen', username: 'praveen_p17', mobile: '9111122222' });
+    const c1 = new ObjectId();
+    const e1 = new ObjectId();
+    const e2 = new ObjectId();
+    db.contests.push({ _id: c1, old_id: 2001 });
+    db.entries.push(
+      { _id: e1, user_id: uId, contest_id: c1, session_id: 's1', prize_amount: 0 },
+      { _id: e2, user_id: uId, contest_id: new ObjectId(), session_id: 's2', prize_amount: 0 },
+    );
+    db.transactions.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: 2001, entry_id: e1, type: 'winnings', status: 'success', amount: 20 },
+      { _id: new ObjectId(), user_id: uId, contest_id: 2001, entry_id: e1, type: 'winnings', status: 'success', amount: 20 },
+      { _id: new ObjectId(), user_id: uId, contest_id: 9999, type: 'winnings', status: 'success', amount: 50 },
+    );
+    const res = await request(app).get('/api/v1/public-profile/praveen_p17');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.profile.contests_joined, 2);
+    assert.equal(res.body.profile.contests_won, 1);
+    assert.equal(res.body.profile.win_rate, 50);
+  });
 });

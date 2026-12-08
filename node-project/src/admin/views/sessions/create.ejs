@@ -167,6 +167,9 @@
                                     <div id="datetime-error" class="text-danger mt-2" style="display:none;"><i class="bi bi-exclamation-triangle me-1"></i>End date must be after start date</div>
                                 </div>
                             </div>
+                            <div class="col-12">
+                                <div id="market-hours-disclaimer" class="alert mb-0 mt-1" style="display:none;" role="status"></div>
+                            </div>
                         </div>
 
                         <!-- Status & Activation -->
@@ -249,6 +252,7 @@
 </style>
 
 <script src="/js/session-asset-picker.js"></script>
+<script src="/js/market-hours.js"></script>
 <script>
     var PREFILL = <%- json(pf.market ? { market: pf.market, selection: pf.selection || {}, categoryIds: pf.categoryIds || [] } : null) %>;
     var picker = SessionAssetPicker({
@@ -295,6 +299,25 @@
         return true;
     }
 
+    function updateMarketDisclaimer() {
+        var box = document.getElementById('market-hours-disclaimer');
+        if (!box || typeof MarketHours === 'undefined') return;
+        var market = document.getElementById('market').value;
+        var startVal = document.getElementById('start_time').value;
+        var endVal = document.getElementById('end_time').value;
+        var status = MarketHours.checkSessionMarketStatus(market, startVal, endVal);
+        if (!status) {
+            box.style.display = 'none';
+            box.innerHTML = '';
+            return;
+        }
+        var isOk = status.level === 'success';
+        box.className = 'alert mb-0 mt-1 ' + (isOk ? 'alert-success' : 'alert-warning');
+        var icon = isOk ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill';
+        box.innerHTML = '<i class="bi ' + icon + ' me-2"></i><strong>' + status.title + ':</strong> ' + status.message;
+        box.style.display = 'block';
+    }
+
     function toggleTemplateField() {
         var checkbox = document.getElementById('save_as_template');
         var templateName = document.getElementById('template_name');
@@ -328,6 +351,7 @@
                 }
                 var selection = template.selection || {};
                 picker.set(template.market, selection, Object.keys(selection));
+                updateMarketDisclaimer();
                 status.textContent = 'Template loaded — check the categories and minimums below.';
             })
             .catch(function (err) { status.textContent = 'Could not load the template (' + err.message + ').'; });
@@ -339,6 +363,13 @@
         if (templateId && select && !PREFILL) { select.value = templateId; loadTemplate(); }
         var serverErrors = document.getElementById('server-errors');
         if (serverErrors) serverErrors.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        ['market', 'start_time', 'end_time'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('change', updateMarketDisclaimer);
+            el.addEventListener('input', updateMarketDisclaimer);
+        });
+        updateMarketDisclaimer();
     });
 
     // Live prices of the selected assets (on demand, so price API credits aren't spent on every tick)

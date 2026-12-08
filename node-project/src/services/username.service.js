@@ -251,10 +251,11 @@ function deterministicBotBaseline(user) {
 function buildPublicProfile(user, stats = {}) {
   const base = deterministicBotBaseline(user);
   const joined = (Number(base.base_contests_joined) || 0) + (stats.contests_joined || 0);
-  const won = (Number(base.base_contests_won) || 0) + (stats.contests_won || 0);
+  const rawWon = (Number(base.base_contests_won) || 0) + (stats.contests_won || 0);
+  const won = joined > 0 ? Math.min(joined, rawWon) : 0;
   const seasons = (Number(base.base_seasons_played) || 0) + (stats.total_seasons_played || 0);
   const winnings = Math.round(((Number(base.base_winnings) || 0) + (Number(stats.total_winnings) || 0)) * 100) / 100;
-  const winRate = joined > 0 ? Math.round((won / joined) * 1000) / 10 : 0;
+  const winRate = joined > 0 ? Math.min(100, Math.round((won / joined) * 1000) / 10) : 0;
   const memberSince = user.created_at || null;
   return {
     id: publicId(user),
