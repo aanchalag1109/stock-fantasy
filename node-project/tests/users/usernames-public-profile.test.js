@@ -355,4 +355,33 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(res.body.profile.total_seasons_played, 1);
     assert.equal(res.body.profile.win_rate, 50);
   });
+
+  test('public profile scales unlinked legacy winnings transactions by distinct contests so multi-entry users stay accurate', async () => {
+    const uId = new ObjectId();
+    db.users.push({ _id: uId, old_id: 519, name: 'Radhe Radhe', username: 'radhe_radhe', mobile: '9111133333' });
+    const c1 = new ObjectId();
+    const c2 = new ObjectId();
+    db.contests.push(
+      { _id: c1, old_id: 3001, status: 'completed', league_session_id: 's1' },
+      { _id: c2, old_id: 3002, status: 'completed', league_session_id: 's1' },
+    );
+    db.entries.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: c1, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: c1, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: c1, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: c2, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: c2, session_id: 's1', prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: c2, session_id: 's1', prize_amount: 0 },
+    );
+    db.transactions.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: null, entry_id: null, type: 'winnings', status: 'success', amount: 35 },
+      { _id: new ObjectId(), user_id: uId, contest_id: null, entry_id: null, type: 'winnings', status: 'success', amount: 19 },
+      { _id: new ObjectId(), user_id: uId, contest_id: null, entry_id: null, type: 'winnings', status: 'success', amount: 35 },
+    );
+    const res = await request(app).get('/api/v1/public-profile/radhe_radhe');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.profile.contests_joined, 2);
+    assert.equal(res.body.profile.contests_won, 1);
+    assert.equal(res.body.profile.win_rate, 50);
+  });
 });

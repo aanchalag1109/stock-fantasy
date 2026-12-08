@@ -1891,6 +1891,7 @@ const getPublicProfile = async (req, res) => {
     const seasons = new Set();
     const entryContestMap = new Map();
     const wonContests = new Set();
+    let activeEntriesCount = 0;
     let totalWinnings = 0;
 
     entries.forEach((e) => {
@@ -1898,6 +1899,7 @@ const getPublicProfile = async (req, res) => {
       const contest = e.contest_id != null ? contestByKey.get(String(e.contest_id)) : null;
       if (contest && contest.status === 'cancelled') return;
 
+      activeEntriesCount += 1;
       const cKey = canonicalContestKey(e.contest_id);
       if (cKey) joinedContests.add(cKey);
       const sessKey = e.session_id != null ? String(e.session_id) : (contest && contest.league_session_id != null ? String(contest.league_session_id) : null);
@@ -1933,8 +1935,9 @@ const getPublicProfile = async (req, res) => {
         }
         if (t.entry_id == null && t.contest_id == null) unlinkedWins += 1;
       });
-      if (wonContests.size === 0 && unlinkedWins > 0) {
-        for (let i = 0; i < Math.min(contestsJoined, unlinkedWins); i += 1) wonContests.add(`unlinked:${i}`);
+      if (wonContests.size === 0 && unlinkedWins > 0 && activeEntriesCount > 0) {
+        const estimatedWon = Math.min(contestsJoined, Math.round((unlinkedWins / activeEntriesCount) * contestsJoined));
+        for (let i = 0; i < estimatedWon; i += 1) wonContests.add(`unlinked:${i}`);
       }
     }
     const contestsWon = contestsJoined > 0 ? Math.min(contestsJoined, wonContests.size) : 0;
