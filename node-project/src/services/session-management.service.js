@@ -365,7 +365,7 @@ async function refetchMissingPrices(sessionId) {
       // Closed-market fallback: use last known current_price or start_price when provider returns nothing
       const assets = (current.assets || []).map((a) => {
         if (!a || !a.asset_symbol || num(a.end_price) > 0) return a;
-        const fallback = num(a.current_price) || num(a.start_price);
+        const fallback = num(a.live_price) || num(a.start_price);
         if (fallback > 0) {
           end[a.asset_symbol] = fallback;
           return { ...a, end_price: fallback, end_price_fetched_at: now };
@@ -382,9 +382,12 @@ async function refetchMissingPrices(sessionId) {
         { league_session_id: { $in: keysOf(current) }, status: { $nin: ['cancelled', 'completed'] } },
         { $set: { status: 'completed' } },
       );
-      if (!current.end_prices_captured_at) {
-        await LeagueSession.updateOne({ _id: current._id }, { $set: { end_prices_captured_at: now } });
-      }
+      // The results job needs both marks; a session whose start capture never finished would otherwise
+      // show final prices but never be scored or paid.
+      const marks = {};
+      if (!current.end_prices_captured_at) marks.end_prices_captured_at = now;
+      if (!current.start_prices_captured_at && Object.keys(start).length) marks.start_prices_captured_at = now;
+      if (Object.keys(marks).length) await LeagueSession.updateOne({ _id: current._id }, { $set: marks });
       try {
         await require('./contest-automation/results.job').runContestResults(now);
       } catch (_) {}

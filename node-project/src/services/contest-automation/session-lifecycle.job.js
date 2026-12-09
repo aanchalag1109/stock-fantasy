@@ -37,6 +37,12 @@ const formats = require('../contest-formats');
 const { cancelContest } = require('../contest-cancellation.service');
 
 const FETCH_WINDOW_MS = 30 * 60 * 1000;
+// NEW IMPLEMENTATION — NODE.JS PROJECT: a few symbols the feed never prices (suspended/illiquid) must not
+// hold a session back: when some prices are missing they are retried this long, then the session goes on
+// without them (they score 0). Before, the retry ran the whole FETCH_WINDOW, so a session shorter than that
+// ended first and its start capture, live scores, end prices and results never happened. When the feed
+// returns no end price at all (outage), the whole FETCH_WINDOW is still used.
+const PRICE_RETRY_MS = 2 * 60 * 1000;
 
 const hasPrice = (asset, field) => Number(asset[field]) > 0;
 
@@ -113,12 +119,17 @@ async function captureStart(session, now) {
   // NEW IMPLEMENTATION — NODE.JS PROJECT: under-filled contests are cancelled + refunded at the start
   const cancelledNow = await cancelUnderfilledAtStart(session);
   if (cancelledNow) logger.info(`[contest-automation] session ${session._id} started: ${cancelledNow} under-filled contest(s) cancelled and refunded`);
-  await Contest.updateMany(
-    { league_session_id: { $in: keysOf(session) }, status: { $nin: ['cancelled', 'completed', 'live'] } },
-    { $set: { status: 'live' } },
-  );
+  // A session that already ended is only finalised here; captureEnd then completes its contests.
+  const ended = now >= new Date(session.end_time);
+  if (!ended) {
+    await Contest.updateMany(
+      { league_session_id: { $in: keysOf(session) }, status: { $nin: ['cancelled', 'completed', 'live'] } },
+      { $set: { status: 'live' } },
+    );
+  }
   const allPriced = (session.assets || []).every((a) => !a.asset_symbol || hasPrice(a, 'start_price'));
-  const inWindow = now - new Date(session.start_time) <= FETCH_WINDOW_MS;
+  const inWindow = !ended && now - new Date(session.start_time) <= FETCH_WINDOW_MS;
+  const retrying = inWindow && now - new Date(session.start_time) < PRICE_RETRY_MS;
   // Prices are only fetched inside the window; afterwards the session is finalised with
   // whatever start prices it already has (or skipped if it has none).
   const result = !allPriced && inWindow ? await fillMissingPrices(session, 'start_price', now) : { session, complete: allPriced };
@@ -129,7 +140,7 @@ async function captureStart(session, now) {
   }
 
   await copyToEntries(result.session, start, 'starting_prices', 'contest_started_at', now);
-  if (!result.complete && inWindow) return false; // retry missing prices next tick
+  if (!result.complete && retrying) return false; // retry missing prices next tick
 
   for (const contest of await scoring.sessionContests(result.session)) {
     if (scoring.isFixedPrize(contest)) continue;
@@ -140,6 +151,7 @@ async function captureStart(session, now) {
   logger.info(`[contest-automation] session ${session._id} started: ${Object.keys(start).length} start prices captured`);
   // NEW IMPLEMENTATION — NODE.JS PROJECT: first live scores right away, so the leaderboard is not
   // empty until the next 5-minute live-scores run. A failure here only delays it to that run.
+  if (ended) return true;
   try {
     await require('./live-scores.job').refreshSession(result.session, new Date());
   } catch (err) {
@@ -151,13 +163,16 @@ async function captureStart(session, now) {
 async function captureEnd(session, now) {
   const result = await fillMissingPrices(session, 'end_price', now);
   let { end } = scoring.sessionPriceMaps(result.session);
-  const windowOver = now - new Date(session.end_time) > FETCH_WINDOW_MS;
-  if (!result.complete && !windowOver) return false;     // retry missing prices next tick
+  const sinceEnd = now - new Date(session.end_time);
+  const windowOver = sinceEnd > FETCH_WINDOW_MS;
+  if (!Object.keys(end).length && !windowOver) return false;     // feed down: retry next tick
+  if (!result.complete && sinceEnd < PRICE_RETRY_MS) return false; // a few missing: retry briefly
   if (!Object.keys(end).length) {
     // Market closed / provider unavailable: fall back to last known current_price or start_price
     const fallbackAssets = (result.session.assets || []).map((a) => {
       if (!a || !a.asset_symbol || hasPrice(a, 'end_price')) return a;
-      const fallback = Number(a.current_price) > 0 ? Number(a.current_price) : (Number(a.start_price) > 0 ? Number(a.start_price) : null);
+      // live_price is the last live-scores reading (session assets have no current_price field)
+      const fallback = Number(a.live_price) > 0 ? Number(a.live_price) : (Number(a.start_price) > 0 ? Number(a.start_price) : null);
       if (fallback) {
         end[a.asset_symbol] = fallback;
         return { ...a, end_price: fallback, end_price_fetched_at: now };
@@ -207,7 +222,16 @@ async function runSessionLifecycle(now = new Date()) {
   }
 
   let started = 0;
-  for (const session of await LeagueSession.find({ status: 'live', start_prices_captured_at: null, run_all_active: { $ne: true } }).lean()) {
+  // Live sessions, and sessions that ended in the last FETCH_WINDOW before their start capture was done.
+  const toStart = await LeagueSession.find({
+    start_prices_captured_at: null,
+    run_all_active: { $ne: true },
+    $or: [
+      { status: 'live' },
+      { status: 'completed', end_prices_captured_at: null, end_time: { $gte: new Date(now.getTime() - FETCH_WINDOW_MS) } },
+    ],
+  }).lean();
+  for (const session of toStart) {
     if (await captureStart(session, now)) started += 1;
   }
 
