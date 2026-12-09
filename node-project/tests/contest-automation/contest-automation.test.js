@@ -200,19 +200,51 @@ describe('session lifecycle (league:update-status)', () => {
     assert.deepEqual(feedCalls, [], 'start prices are fetched once');
   });
 
-  test('failed fetches are retried inside the window, then finalised with what exists', async () => {
-    const s = addSession();
+  test('failed fetches are retried for 2 minutes, then finalised with what exists', async () => {
+    const s = addSession({ start_time: NOW });
     feedPrices = { RELIANCE: 100 };
     await runSessionLifecycle(NOW);
     assert.equal(get('LeagueSession', s._id).start_prices_captured_at, null);
-    await runSessionLifecycle(min(5));
+    await runSessionLifecycle(new Date(NOW.getTime() + 30000));
     assert.deepEqual(feedCalls[1], ['TCS', 'INFY'], 'only missing prices are re-fetched');
     feedPrices = { RELIANCE: 999, TCS: 200 };
-    await runSessionLifecycle(min(10));
+    await runSessionLifecycle(min(0.5 + 0.5));
     assert.deepEqual(get('LeagueSession', s._id).assets.map((a) => a.start_price), [100, 200, null], 'existing prices never overwritten');
     assert.equal(get('LeagueSession', s._id).start_prices_captured_at, null);
-    await runSessionLifecycle(min(35)); // window over: finalise with the prices that exist
+    await runSessionLifecycle(min(2)); // retry time over: go on with the prices that exist
     assert.ok(get('LeagueSession', s._id).start_prices_captured_at);
+  });
+
+  test('short session with a symbol the feed never prices: still started, ended and scored', async () => {
+    const s = addSession({ start_time: NOW, end_time: min(3) });
+    const c = addContest(s);
+    addEntries(c, s, 10);
+    feedPrices = { RELIANCE: 100, TCS: 200 }; // INFY never priced
+    await runSessionLifecycle(NOW);
+    await runSessionLifecycle(min(1));
+    feedPrices = { RELIANCE: 110, TCS: 190 };
+    await runSessionLifecycle(min(3.5));
+    assert.ok(get('LeagueSession', s._id).start_prices_captured_at, 'start capture finished');
+    assert.equal(get('LeagueSession', s._id).end_prices_captured_at, null, 'missing INFY retried briefly');
+    await runSessionLifecycle(min(5.5));
+    const updated = get('LeagueSession', s._id);
+    assert.ok(updated.end_prices_captured_at, 'finalised 2 minutes after the end, not 30');
+    assert.deepEqual(updated.assets.map((a) => a.end_price), [110, 190, null]);
+    assert.equal(get('Contest', c._id).status, 'completed');
+  });
+
+  test('session that ended before its start capture finished is finalised, not priced late', async () => {
+    const s = addSession({ status: 'live', start_time: min(-5), end_time: min(-1) });
+    s.assets[0].start_price = 100; s.assets[1].start_price = 200; // INFY missing
+    const c = addContest(s, { status: 'live' });
+    addEntries(c, s, 10);
+    feedPrices = { RELIANCE: 105, TCS: 210, INFY: 60 };
+    await runSessionLifecycle(NOW);
+    const updated = get('LeagueSession', s._id);
+    assert.ok(updated.start_prices_captured_at);
+    assert.equal(updated.assets[2].start_price, null, 'no start price fetched after the start window');
+    assert.deepEqual(updated.assets.map((a) => a.end_price), [105, 210, 60]);
+    assert.equal(get('Contest', c._id).status, 'completed');
   });
 
   test('a session found live long after its start is not priced late', async () => {
