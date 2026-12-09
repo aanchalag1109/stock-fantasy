@@ -59,7 +59,7 @@ const TEMPLATES = {
   winnings_credited: (p) => ({
     type: 'winning',
     title: `You won ${money(p.amount)}!`,
-    description: `${money(p.amount)} from ${p.contestLabel}${p.sessionName ? ` (${p.sessionName})` : ''} has been credited to your winnings balance.`,
+    description: `${money(p.amount)} from ${p.contestLabel} has been credited to your winnings balance.`,
   }),
   deposit_initiated: (p) => ({
     type: 'transaction',

@@ -20,7 +20,7 @@ const logger = require('../../config/logger');
 const { keysOf } = require('../../helpers/mobile-compat');
 const formats = require('../contest-formats');
 
-const FINAL_FLUSH_MS = 60 * 1000;
+const FINAL_FLUSH_MS = 15 * 1000;
 
 function triggerTimeFor(contest, session) {
   const mins = Number(contest.bot_join_minutes_before) > 0 ? Number(contest.bot_join_minutes_before) : 30;
@@ -35,7 +35,7 @@ function triggerTimeFor(contest, session) {
 }
 
 /**
- * Computes how many bots should be in the contest by `now` (slow early on, faster near start).
+ * Computes how many bots should be in the contest by `now` (linearly paced from triggerAt to startTime).
  */
 function targetBotCountAt(botCount, triggerAt, startTime, now) {
   const total = Math.max(0, Math.floor(Number(botCount) || 0));
@@ -46,10 +46,10 @@ function targetBotCountAt(botCount, triggerAt, startTime, now) {
   if (nowMs < triggerMs) return 0;
   if (startMs - nowMs <= FINAL_FLUSH_MS) return total;
 
-  const windowMs = Math.max(FINAL_FLUSH_MS, startMs - triggerMs);
+  const windowMs = Math.max(1, startMs - triggerMs);
   const progress = Math.min(1, Math.max(0, (nowMs - triggerMs) / windowMs));
-  // Quadratic ease-in: slow at start, accelerating as start time nears
-  return Math.min(total, Math.max(1, Math.floor(total * progress * progress)));
+  // Linear pacing across the full window so bots trickle in evenly instead of dumping at the end
+  return Math.min(total, Math.max(1, Math.round(total * progress)));
 }
 
 function buildRandomBasketPayload(sessionAssets, maxStocks) {

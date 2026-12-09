@@ -94,25 +94,31 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
     };
   });
 
-  test('joins slowly when far from start, faster near start, and finishes all before start', async () => {
+  test('joins gradually across the window without dumping at once, and finishes before start', async () => {
     // 35 min before start → before trigger window → 0 bots
     const before = await runBotAutoJoin(new Date(startTime.getTime() - 35 * 60000));
     assert.deepEqual(before, { contests: 0, bots_joined: 0 });
 
-    // 25 min before start (far) → joins slowly (only 1 of 10 bots)
+    // 25 min before start (5/30 = 16.7% of window) → 2 of 10 bots
     const early = await runBotAutoJoin(new Date(startTime.getTime() - 25 * 60000));
-    assert.equal(early.bots_joined, 1);
+    assert.equal(early.bots_joined, 2);
     assert.equal(db.contests[0].bots_joined, false);
 
-    // 5 min before start (close) → accelerates (6 more bots → 7 total)
-    const mid = await runBotAutoJoin(new Date(startTime.getTime() - 5 * 60000));
-    assert.ok(mid.bots_joined > early.bots_joined, 'joins faster closer to start');
-    assert.equal(db.entries.length, 6);
+    // 15 min before start (15/30 = 50% of window) → 5 total (3 more)
+    const mid = await runBotAutoJoin(new Date(startTime.getTime() - 15 * 60000));
+    assert.equal(mid.bots_joined, 3);
+    assert.equal(db.entries.length, 5);
     assert.equal(db.contests[0].bots_joined, false);
 
-    // 30 sec before start → finishes remaining bots (4 more → 10/10) and marks bots_joined = true
-    const final = await runBotAutoJoin(new Date(startTime.getTime() - 30 * 1000));
-    assert.equal(final.bots_joined, 4);
+    // 5 min before start (25/30 = 83.3% of window) → 8 total (3 more)
+    const late = await runBotAutoJoin(new Date(startTime.getTime() - 5 * 60000));
+    assert.equal(late.bots_joined, 3);
+    assert.equal(db.entries.length, 8);
+    assert.equal(db.contests[0].bots_joined, false);
+
+    // 10 sec before start (within 15s flush) → finishes remaining bots (2 more → 10/10) and marks bots_joined = true
+    const final = await runBotAutoJoin(new Date(startTime.getTime() - 10 * 1000));
+    assert.equal(final.bots_joined, 2);
     assert.equal(db.entries.length, 10);
     assert.equal(db.contests[0].bots_joined, true);
 
@@ -126,7 +132,7 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
     });
 
     // Running again does not double-join
-    const after = await runBotAutoJoin(new Date(startTime.getTime() - 10 * 1000));
+    const after = await runBotAutoJoin(new Date(startTime.getTime() - 5 * 1000));
     assert.deepEqual(after, { contests: 0, bots_joined: 0 });
     assert.equal(db.entries.length, 10);
   });

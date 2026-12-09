@@ -941,8 +941,27 @@ const testing = {
     render(res, 'testing/index', { title: 'Testing', users, total, pages: Math.ceil(total / limit), page, admin: req.session.admin });
   },
   testUsers: async (req, res) => {
-    const users = await User.find({ is_test_user: true }).sort({ created_at: -1 }).limit(300).lean();
-    render(res, 'testing/test_users', { title: 'Bot Users', users, admin: req.session.admin });
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = 200;
+    const q = String(req.query.q || '').trim();
+    const filter = { is_test_user: true };
+    if (q) {
+      const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: rx }, { username: rx }, { email: rx }, { mobile: rx }, { country_code: rx }];
+    }
+    const [users, totalBots] = await Promise.all([
+      User.find(filter).sort({ created_at: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      User.countDocuments(filter),
+    ]);
+    render(res, 'testing/test_users', {
+      title: 'Bot Users',
+      users,
+      totalBots,
+      page,
+      pages: Math.max(1, Math.ceil(totalBots / limit)),
+      q,
+      admin: req.session.admin,
+    });
   },
   myGame: async (req, res) => {
     const sessions = await LeagueSession.find({ status: 'upcoming' }).sort({ start_time: 1 }).lean();
@@ -1008,7 +1027,7 @@ const testing = {
     // Available test users (not yet in this contest)
     const alreadyJoinedUserIds = entries.map(e => String(e.user_id));
     const availableUsers = await User.find({ is_test_user: true })
-      .select('old_id name mobile').sort({ name: 1 }).lean();
+      .select('old_id name username country_code mobile').sort({ name: 1 }).lean();
     const filteredAvailableUsers = availableUsers.filter(u =>
       !alreadyJoinedUserIds.includes(String(u._id)) && !alreadyJoinedUserIds.includes(String(u.old_id))
     );

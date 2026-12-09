@@ -1,14 +1,23 @@
+<%
+  const totalCount = typeof totalBots !== 'undefined' ? totalBots : users.length;
+  const curPage = typeof page !== 'undefined' ? page : 1;
+  const totalPages = typeof pages !== 'undefined' ? pages : 1;
+  const search = typeof q !== 'undefined' ? q : '';
+%>
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="h3">Bot Users</h1>
-        <form action="/testing/generate-users" method="POST" class="d-inline" onsubmit="return confirm('Generate 100 random test users?');">
-            <button type="submit" class="btn btn-primary">
-                <i class="bi bi-plus-circle me-2"></i>Generate 100 Bot Users
-            </button>
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <h1 class="h3 mb-0">Bot Users</h1>
+        <form method="GET" action="/testing/test-users" class="d-flex gap-2">
+            <input type="text" name="q" class="form-control form-control-sm" placeholder="Search name, @username, country..." value="<%= search %>">
+            <button type="submit" class="btn btn-sm btn-outline-primary">Search</button>
+            <% if (search) { %><a href="/testing/test-users" class="btn btn-sm btn-outline-secondary">Reset</a><% } %>
         </form>
     </div>
     <div class="card shadow-sm">
-        <div class="card-header fw-bold">All Bot Users</div>
+        <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+            <span>All Bot Users (<%= totalCount.toLocaleString('en-IN') %>)</span>
+            <% if (totalPages > 1) { %><small class="text-muted">Page <%= curPage %> of <%= totalPages %></small><% } %>
+        </div>
         <div class="card-body p-0">
             <form method="POST" action="/testing/bulk-delete-users" id="bulkForm">
                 <div class="p-3">
@@ -19,7 +28,7 @@
                         <thead>
                             <tr>
                                 <th><input type="checkbox" id="selectAll"></th>
-                                <th>Name</th><th>Mobile</th><th>Email</th>
+                                <th>Name</th><th>Username</th><th>Country</th><th>Mobile</th><th>Email</th>
                                 <th>Deposit Balance</th><th>Winning Balance</th><th>Registered</th><th>Actions</th>
                             </tr>
                         </thead>
@@ -28,6 +37,8 @@
                             <tr>
                                 <td><input type="checkbox" class="user-checkbox" name="ids" value="<%= user._id %>"></td>
                                 <td><%= user.name %></td>
+                                <td><code><%= user.username ? '@' + user.username : 'N/A' %></code></td>
+                                <td><span class="badge bg-light text-dark border"><%= user.country_code || 'IN' %></span></td>
                                 <td><%= user.mobile %></td>
                                 <td><%= user.email || 'N/A' %></td>
                                 <td><%= user.deposit_balance || 0 %></td>
@@ -37,13 +48,22 @@
                             </tr>
                             <% }) %>
                             <% if (!users.length) { %>
-                            <tr><td colspan="8" class="text-center py-4 text-muted">No test users yet.</td></tr>
+                            <tr><td colspan="10" class="text-center py-4 text-muted">No bot users found.</td></tr>
                             <% } %>
                         </tbody>
                     </table>
                 </div>
             </form>
         </div>
+        <% if (totalPages > 1) { %>
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <div class="small text-muted">Showing <%= users.length %> of <%= totalCount.toLocaleString('en-IN') %></div>
+            <div class="d-flex gap-2">
+                <% if (curPage > 1) { %><a class="btn btn-sm btn-outline-secondary" href="?page=<%= curPage - 1 %><%= search ? '&q=' + encodeURIComponent(search) : '' %>">Previous</a><% } %>
+                <% if (curPage < totalPages) { %><a class="btn btn-sm btn-outline-primary" href="?page=<%= curPage + 1 %><%= search ? '&q=' + encodeURIComponent(search) : '' %>">Next</a><% } %>
+            </div>
+        </div>
+        <% } %>
     </div>
 </div>
 <script>

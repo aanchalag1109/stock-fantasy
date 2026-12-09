@@ -485,7 +485,7 @@ describe('winnings', () => {
     const notes = notesFor('alice', 'winnings_credited');
     assert.equal(notes.length, 1);
     assert.equal(notes[0].title, 'You won 50 ProbCoins!');
-    assert.match(notes[0].description, /MEGA contest \(Morning League\)/);
+    assert.match(notes[0].description, /MEGA contest has been credited/);
     assert.equal(notes[0].data.transaction_id, 'CONTEST_11_ENTRY_1');
     assert.equal(notesFor('bob').length, 0, 'losing entries get nothing');
     assert.equal(db.User.find((u) => same(u._id, ids.alice)).winnings_balance, 50050, 'prize logic unchanged');

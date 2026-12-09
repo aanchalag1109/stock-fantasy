@@ -12,7 +12,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const User = require('../src/models/user.model');
 const { deterministicBotBaseline, normalizeUsername } = require('../src/services/username.service');
-const { loadBotCsvEntries: loadCsvEntries } = require('../src/services/bot-generator.service');
+const { loadBotCsvEntries: loadCsvEntries, displayNameFromUsername, syncAllCsvBots } = require('../src/services/bot-generator.service');
 
 const ALT_COUNTRIES = ['AE', 'SG', 'US', 'GB'];
 
@@ -63,8 +63,10 @@ async function run() {
       set.created_at = new Date(nowMs - daysAgo * dayMs);
     }
     while (csvIdx < csvEntries.length && usedInRun.has(csvEntries[csvIdx].username)) csvIdx += 1;
-    if (csvIdx < csvEntries.length) {
+    if (!bot.username && csvIdx < csvEntries.length) {
       set.username = csvEntries[csvIdx].username;
+      set.name = displayNameFromUsername(csvEntries[csvIdx].username);
+      set.email = `${csvEntries[csvIdx].username}@bot.probtrade.local`;
       if (csvEntries[csvIdx].country_code) set.country_code = csvEntries[csvIdx].country_code;
       usedInRun.add(csvEntries[csvIdx].username);
       csvIdx += 1;
@@ -72,13 +74,17 @@ async function run() {
       const seed = Number(String(bot._id).slice(-4).replace(/[^0-9a-f]/gi, '') || '0');
       set.country_code = (parseInt(seed, 16) % 12 === 0) ? ALT_COUNTRIES[parseInt(seed, 16) % ALT_COUNTRIES.length] : 'IN';
     }
+    if (!/^000\d{10}$/.test(String(bot.mobile || ''))) {
+      set.mobile = `000${String(1000000000 + Math.floor(Math.random() * 8999999999))}`;
+    }
     if (Object.keys(set).length) {
       await User.updateOne({ _id: bot._id }, { $set: set });
       updated += 1;
     }
   }
 
-  console.log(JSON.stringify({ total_bots: bots.length, updated, lowercasedOrDeduped, csv_usernames_loaded: csvEntries.length }));
+  const synced = await syncAllCsvBots();
+  console.log(JSON.stringify({ total_bots_before: bots.length, updated, created_from_csv: synced.created, lowercasedOrDeduped, csv_usernames_loaded: csvEntries.length }));
   await mongoose.disconnect();
 }
 

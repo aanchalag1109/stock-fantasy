@@ -99,18 +99,19 @@
                             <thead>
                                 <tr>
                                     <th><input type="checkbox" id="selectAll" onchange="toggleSelectAll()"></th>
-                                    <th>ID</th><th>Name</th><th>Mobile</th>
+                                    <th>ID</th><th>Name</th><th>Username</th><th>Mobile</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <% if (availableUsers.length === 0) { %>
-                                <tr><td colspan="4" class="text-center text-muted py-3">No available test users.</td></tr>
+                                <tr><td colspan="5" class="text-center text-muted py-3">No available test users.</td></tr>
                                 <% } %>
                                 <% availableUsers.forEach(user => { %>
                                 <tr>
                                     <td><input type="checkbox" class="user-checkbox" value="<%= user._id %>" onchange="updateJoinBtn()"></td>
                                     <td><%= user.old_id || user._id %></td>
                                     <td><%= user.name %></td>
+                                    <td><code><%= user.username ? '@' + user.username : '—' %></code></td>
                                     <td><%= user.mobile %></td>
                                 </tr>
                                 <% }) %>
