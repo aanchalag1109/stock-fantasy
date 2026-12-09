@@ -137,6 +137,15 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
     assert.equal(db.entries.length, 10);
   });
 
+  test('contest created inside the X-minutes-before window paces from created_at instead of dumping at creation', async () => {
+    // Contest created at startTime - 10m with default 30m-before setting
+    db.contests[0].created_at = new Date(startTime.getTime() - 10 * 60000);
+    const atCreation = await runBotAutoJoin(new Date(startTime.getTime() - 10 * 60000));
+    assert.equal(atCreation.bots_joined, 0, '0 bots at exact moment of contest creation');
+    const halfway = await runBotAutoJoin(new Date(startTime.getTime() - 5 * 60000));
+    assert.equal(halfway.bots_joined, 5, '50% halfway through remaining window');
+  });
+
   test('respects exact bot_join_at and session user_joining_start_time', async () => {
     db.sessions[0].user_joining_start_time = new Date(startTime.getTime() - 15 * 60000); // reg opens T-15m
     db.contests[0].bot_join_minutes_before = 30; // would be T-30m, but clamped to reg open T-15m

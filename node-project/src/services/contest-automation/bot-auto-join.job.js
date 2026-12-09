@@ -48,8 +48,8 @@ function targetBotCountAt(botCount, triggerAt, startTime, now) {
 
   const windowMs = Math.max(1, startMs - triggerMs);
   const progress = Math.min(1, Math.max(0, (nowMs - triggerMs) / windowMs));
-  // Linear pacing across the full window so bots trickle in evenly instead of dumping at the end
-  return Math.min(total, Math.max(1, Math.round(total * progress)));
+  // Linear pacing across the full window so bots trickle in evenly instead of dumping at creation/end
+  return Math.min(total, Math.round(total * progress));
 }
 
 function buildRandomBasketPayload(sessionAssets, maxStocks) {
@@ -123,7 +123,8 @@ async function joinBotsForContest(contest, session, now, triggerAt) {
     return { joined: 0, done: true };
   }
 
-  const desiredCumulative = targetBotCountAt(botTarget, triggerAt, session.start_time, now);
+  const paceFrom = contest.created_at && new Date(contest.created_at) > triggerAt ? new Date(contest.created_at) : triggerAt;
+  const desiredCumulative = targetBotCountAt(botTarget, paceFrom, session.start_time, now);
   const toJoinNow = Math.min(totalCanStillJoin, Math.max(0, desiredCumulative - botsAlreadyJoined));
   if (toJoinNow <= 0) {
     return { joined: 0, done: false };
