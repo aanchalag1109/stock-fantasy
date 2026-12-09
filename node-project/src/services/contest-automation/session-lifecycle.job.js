@@ -149,10 +149,6 @@ async function captureStart(session, now) {
 }
 
 async function captureEnd(session, now) {
-  await Contest.updateMany(
-    { league_session_id: { $in: keysOf(session) }, status: { $nin: ['cancelled', 'completed'] } },
-    { $set: { status: 'completed' } },
-  );
   const result = await fillMissingPrices(session, 'end_price', now);
   let { end } = scoring.sessionPriceMaps(result.session);
   const windowOver = now - new Date(session.end_time) > FETCH_WINDOW_MS;
@@ -178,6 +174,10 @@ async function captureEnd(session, now) {
   }
   await copyToEntries(result.session, end, 'ending_prices', 'contest_ended_at', now);
   await LeagueSession.updateOne({ _id: session._id }, { $set: { end_prices_captured_at: now } });
+  await Contest.updateMany(
+    { league_session_id: { $in: keysOf(session) }, status: { $nin: ['cancelled', 'completed'] } },
+    { $set: { status: 'completed' } },
+  );
   logger.info(`[contest-automation] session ${session._id} ended: ${Object.keys(end).length} end prices captured`);
   return true;
 }
@@ -192,9 +192,10 @@ async function runSessionLifecycle(now = new Date()) {
     { $set: { status: 'completed' } },
   );
 
-  // Ensure all non-cancelled contests of completed sessions move out of 'live'/'active' once end_time passes
+  // Ensure all non-cancelled contests of completed sessions move out of 'live'/'active' once end prices are captured
   const completedSessions = await LeagueSession.find({
     status: 'completed',
+    end_prices_captured_at: { $ne: null },
     run_all_active: { $ne: true },
     end_time: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
   }).select('_id old_id').lean();

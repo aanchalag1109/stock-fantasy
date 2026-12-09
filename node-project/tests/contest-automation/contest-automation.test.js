@@ -241,14 +241,17 @@ describe('session lifecycle (league:update-status)', () => {
 
   test('no live end prices after window → falls back to last known price and finalises', async () => {
     const s = addSession();
-    addEntries(addContest(s), s, 10);
+    const c = addContest(s);
+    addEntries(c, s, 10);
     await runSessionLifecycle(NOW);
     feedPrices = {};
     await runSessionLifecycle(min(61));
     assert.equal(get('LeagueSession', s._id).end_prices_captured_at, null);
+    assert.notEqual(get('Contest', c._id).status, 'completed', 'contest stays non-completed while end prices missing');
     await runSessionLifecycle(min(95));
     const updated = get('LeagueSession', s._id);
     assert.ok(updated.end_prices_captured_at);
+    assert.equal(get('Contest', c._id).status, 'completed');
     assert.deepEqual(updated.assets.map((a) => a.end_price), [100, 200, 50]);
   });
 });

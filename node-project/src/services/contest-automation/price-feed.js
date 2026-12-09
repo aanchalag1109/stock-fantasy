@@ -50,7 +50,10 @@ async function indianStockPrice(symbol) {
       timeout: (config.PRICE_FETCH_TIMEOUT || 10) * 1000,
       validateStatus: () => true,
     });
-    if (response.status < 200 || response.status >= 300) return null;
+    if (response.status < 200 || response.status >= 300) {
+      logger.warn(`[price-feed] NSE quote HTTP ${response.status} for ${symbol}`);
+      return null;
+    }
     const d = response.data || {};
     return positive(d.lastPrice) || positive(d.close) || positive(d.previousClose) || positive(d.prevClose) || positive(d.regularMarketPrice);
   } catch (err) {
