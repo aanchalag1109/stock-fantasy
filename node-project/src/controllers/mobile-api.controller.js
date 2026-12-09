@@ -1877,7 +1877,7 @@ const getPublicProfile = async (req, res) => {
     const contestClauses = [...(contestOids.length ? [{ _id: { $in: contestOids } }] : []), ...(contestNums.length ? [{ old_id: { $in: contestNums } }] : [])];
     const contestByKey = new Map();
     if (contestClauses.length) {
-      const contests = await Contest.find({ $or: contestClauses }).select('_id old_id status league_session_id').lean();
+      const contests = await Contest.find({ $or: contestClauses }).select('_id old_id status is_calculated league_session_id').lean();
       contests.forEach((c) => keysOf(c).forEach((k) => contestByKey.set(String(k), c)));
     }
 
@@ -1898,6 +1898,8 @@ const getPublicProfile = async (req, res) => {
       if (e.status === 'cancelled') return;
       const contest = e.contest_id != null ? contestByKey.get(String(e.contest_id)) : null;
       if (contest && contest.status === 'cancelled') return;
+      // A contest marked completed without results (its session never got prices) was never played.
+      if (contest && contest.status === 'completed' && contest.is_calculated === false) return;
 
       activeEntriesCount += 1;
       const cKey = canonicalContestKey(e.contest_id);

@@ -356,6 +356,31 @@ describe('signup, edit username, check-username, and public profile', () => {
     assert.equal(res.body.profile.win_rate, 50);
   });
 
+  test('public profile skips contests marked completed without results (session never priced)', async () => {
+    const uId = new ObjectId();
+    db.users.push({ _id: uId, old_id: 5058, name: 'Praveen Test', username: 'praveen_test', mobile: '9549965445' });
+    const cDone = new ObjectId();
+    const cNoResult = new ObjectId();
+    db.contests.push(
+      { _id: cDone, old_id: 1185, status: 'completed', is_calculated: true, league_session_id: 's614' },
+      { _id: cNoResult, old_id: 1176, status: 'completed', is_calculated: false, league_session_id: 's612' },
+    );
+    const eDone = new ObjectId();
+    db.entries.push(
+      { _id: eDone, user_id: uId, contest_id: cDone, session_id: 's614', rank: 4, prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: cNoResult, session_id: 's612', rank: null, prize_amount: 0 },
+    );
+    db.transactions.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: 1185, entry_id: eDone, type: 'winnings', status: 'success', amount: 20 },
+    );
+    const res = await request(app).get('/api/v1/public-profile/praveen_test');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.profile.contests_joined, 1);
+    assert.equal(res.body.profile.total_seasons_played, 1);
+    assert.equal(res.body.profile.contests_won, 1);
+    assert.equal(res.body.profile.win_rate, 100);
+  });
+
   test('public profile scales unlinked legacy winnings transactions by distinct contests so multi-entry users stay accurate', async () => {
     const uId = new ObjectId();
     db.users.push({ _id: uId, old_id: 519, name: 'Radhe Radhe', username: 'radhe_radhe', mobile: '9111133333' });
