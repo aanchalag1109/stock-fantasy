@@ -14,13 +14,17 @@ const User = require('../../src/models/user.model');
 const deviceTokens = require('../../src/services/notifications/device-token.service');
 const auth = require('../../src/controllers/auth.controller');
 
-const originals = { updateMany: User.updateMany, updateOne: User.updateOne, findOne: User.findOne, findById: User.findById };
+const originals = { find: User.find, updateMany: User.updateMany, updateOne: User.updateOne, findOne: User.findOne, findById: User.findById };
 let users;
 
 const matches = (doc, filter) => Object.entries(filter).every(([key, cond]) => {
+  if (key === '$or') return cond.some((f) => matches(doc, f));
   if (cond && typeof cond === 'object' && '$ne' in cond) return String(doc[key]) !== String(cond.$ne);
+  if (Array.isArray(doc[key])) return doc[key].includes(cond);
   return String(doc[key]) === String(cond);
 });
+// Awaitable like a mongoose query, with .select()/.lean() chaining.
+const query = (value) => { const q = { select: () => q, lean: () => q, then: (ok, ko) => Promise.resolve(value).then(ok, ko) }; return q; };
 
 function mockRes() {
   return {
@@ -38,8 +42,9 @@ function setUp() {
   ];
   User.updateMany = async (filter, update) => { users.filter((u) => matches(u, filter)).forEach((u) => Object.assign(u, update.$set)); };
   User.updateOne = async (filter, update) => { const u = users.find((d) => matches(d, filter)); if (u) Object.assign(u, update.$set); };
-  User.findOne = async (filter) => users.find((u) => matches(u, filter)) || null;
-  User.findById = async (id) => users.find((u) => u._id === String(id)) || null;
+  User.find = (filter) => query(users.filter((u) => matches(u, filter)));
+  User.findOne = (filter) => query(users.find((u) => matches(u, filter)) || null);
+  User.findById = (id) => query(users.find((u) => u._id === String(id)) || null);
 }
 const tearDown = () => Object.assign(User, originals);
 
@@ -59,6 +64,44 @@ describe('device-token.service', () => {
     await deviceTokens.assignToken(users[0], 'shared-phone-token');
     assert.equal(users[0].fcm_token, 'shared-phone-token');
     assert.equal(users[1].fcm_token, null);
+  });
+
+  test('every device of a user keeps its token; the latest is fcm_token', async () => {
+    await deviceTokens.assignToken(users[0], 'phone');
+    await deviceTokens.assignToken(users[0], 'tablet');
+    await deviceTokens.assignToken(users[0], 'phone'); // same phone logs in again: not duplicated
+    assert.deepEqual(users[0].fcm_tokens, ['tablet', 'phone']);
+    assert.equal(users[0].fcm_token, 'phone');
+    assert.deepEqual(deviceTokens.tokensOf(users[0]), ['tablet', 'phone']);
+  });
+
+  test('a legacy single token is kept when a second device is added', async () => {
+    await deviceTokens.assignToken(users[1], 'second-device');
+    assert.deepEqual(users[1].fcm_tokens, ['shared-phone-token', 'second-device']);
+  });
+
+  test('only the latest MAX_DEVICES tokens are kept', async () => {
+    for (let i = 0; i < deviceTokens.MAX_DEVICES + 3; i += 1) await deviceTokens.assignToken(users[0], `t${i}`);
+    assert.equal(users[0].fcm_tokens.length, deviceTokens.MAX_DEVICES);
+    assert.equal(users[0].fcm_tokens[0], 't3');
+  });
+
+  test('a shared phone moving accounts leaves the other account\'s devices alone', async () => {
+    await deviceTokens.assignToken(users[1], 'ravi-laptop');
+    await deviceTokens.assignToken(users[0], 'shared-phone-token');
+    assert.deepEqual(users[1].fcm_tokens, ['ravi-laptop']);
+    assert.equal(users[1].fcm_token, 'ravi-laptop');
+  });
+
+  test('logout on one device removes only that device', async () => {
+    await deviceTokens.assignToken(users[0], 'phone');
+    await deviceTokens.assignToken(users[0], 'tablet');
+    await deviceTokens.clearToken(users[0], 'tablet');
+    assert.deepEqual(users[0].fcm_tokens, ['phone']);
+    assert.equal(users[0].fcm_token, 'phone');
+    await deviceTokens.clearToken(users[0]);
+    assert.deepEqual(users[0].fcm_tokens, []);
+    assert.equal(users[0].fcm_token, null);
   });
 
   test('clearToken with a token only clears it while it still matches', async () => {

@@ -38,6 +38,9 @@ const userSchema = new mongoose.Schema({
   aadhar: { type: String, default: null },
   pan: { type: String, default: null },
   fcm_token: { type: String, default: null },
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: every signed-in device (notifications/device-token.service.js);
+  // fcm_token stays the most recent one
+  fcm_tokens: { type: [String], default: undefined, index: true },
   portfolio_score: { type: Number, default: 0 },
   is_admin: { type: Boolean, default: false },
   // NEW IMPLEMENTATION — NODE.JS PROJECT: Admin User Access Control (only meaningful when is_admin is true)

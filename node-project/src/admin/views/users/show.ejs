@@ -214,7 +214,7 @@
                             <div class="row border-top pt-3">
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold text-muted">App Notifications</label>
-                                    <div class="form-control-plaintext"><%= user.fcm_token ? 'Device registered' : 'No device registered' %></div>
+                                    <div class="form-control-plaintext"><% const deviceCount = Array.isArray(user.fcm_tokens) && user.fcm_tokens.length ? user.fcm_tokens.length : (user.fcm_token ? 1 : 0); %><%= deviceCount ? (deviceCount + (deviceCount === 1 ? ' device registered' : ' devices registered')) : 'No device registered' %></div>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label fw-semibold text-muted">Notification Preferences</label>

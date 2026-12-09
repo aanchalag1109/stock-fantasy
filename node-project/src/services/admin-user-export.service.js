@@ -122,7 +122,7 @@ async function exportPlayers(match, write) {
       .sort({ created_at: -1, _id: -1 })
       .skip(done)
       .limit(Math.min(BATCH, limit - done))
-      .select('-password -remember_token -fcm_token -aadhar -pan')
+      .select('-password -remember_token -fcm_token -fcm_tokens -aadhar -pan')
       .lean();
     if (!users.length) break;
     // eslint-disable-next-line no-await-in-loop
