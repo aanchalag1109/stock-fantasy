@@ -29,11 +29,12 @@ const User = require('../../models/user.model');
 const Notification = require('../../models/notification.model');
 const logger = require('../../config/logger');
 const fcm = require('./fcm.service');
+const deviceTokens = require('./device-token.service');
 const { EVENTS, getSettings } = require('./notification-settings.service');
 
 const MAX_PUSH_ATTEMPTS = 3;
 const RETRY_WINDOW_MS = 60 * 60 * 1000;
-const USER_FIELDS = '_id old_id fcm_token notification_preferences';
+const USER_FIELDS = '_id old_id fcm_token fcm_tokens notification_preferences';
 
 // ─── Message templates ───────────────────────────────────────────────────────
 
@@ -149,18 +150,23 @@ async function deliver(note, user, settings) {
   let outcome;
   if (!settings.push_enabled) outcome = { push_status: 'disabled', push_error: 'Push disabled by admin' };
   else if (user.notification_preferences && user.notification_preferences[category] === false) outcome = { push_status: 'skipped', push_error: 'User opted out' };
-  else if (!user.fcm_token) outcome = { push_status: 'skipped', push_error: 'No device token' };
+  else if (!deviceTokens.tokensOf(user).length) outcome = { push_status: 'skipped', push_error: 'No device token' };
   else {
-    const result = await fcm.send(user.fcm_token, { title: note.title, body: note.description, data: { ...(note.data || {}), notification_id: note._id, event: note.event } });
-    if (result.status === 'sent') outcome = { push_status: 'sent', push_error: null, pushed_at: new Date() };
-    else if (result.status === 'disabled') outcome = { push_status: 'disabled', push_error: 'FCM not configured' };
-    else if (result.status === 'invalid_token') {
-      // Same clean-up as the PHP FCMService: forget tokens FCM reports as unregistered.
-      await User.updateOne({ _id: user._id, fcm_token: user.fcm_token }, { $set: { fcm_token: null } });
-      outcome = { push_status: 'failed', push_error: `Device token removed: ${result.error}` };
-    } else {
+    // NEW IMPLEMENTATION — NODE.JS PROJECT: every device the user is signed in on gets the push.
+    const tokens = deviceTokens.tokensOf(user);
+    const message = { title: note.title, body: note.description, data: { ...(note.data || {}), notification_id: note._id, event: note.event } };
+    const results = await Promise.all(tokens.map((token) => fcm.send(token, message)));
+    // Same clean-up as the PHP FCMService: forget tokens FCM reports as unregistered.
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (results[i].status === 'invalid_token') await deviceTokens.removeToken(user._id, tokens[i]);
+    }
+    const failed = results.filter((r) => r.status === 'failed');
+    if (results.some((r) => r.status === 'sent')) outcome = { push_status: 'sent', push_error: failed.length ? failed[0].error : null, pushed_at: new Date() };
+    else if (results.every((r) => r.status === 'disabled')) outcome = { push_status: 'disabled', push_error: 'FCM not configured' };
+    else if (!failed.length) outcome = { push_status: 'failed', push_error: `Device token removed: ${results.map((r) => r.error).filter(Boolean).join('; ')}` };
+    else {
       const attempts = (note.push_attempts || 0) + 1;
-      outcome = { push_status: result.retryable && attempts < MAX_PUSH_ATTEMPTS ? 'retry' : 'failed', push_error: result.error };
+      outcome = { push_status: failed.some((r) => r.retryable) && attempts < MAX_PUSH_ATTEMPTS ? 'retry' : 'failed', push_error: failed[0].error };
     }
   }
   const attempted = outcome.push_status === 'sent' || outcome.push_status === 'retry' || outcome.push_status === 'failed';

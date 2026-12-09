@@ -24,6 +24,7 @@ const Notification = require('../models/notification.model');
 const User = require('../models/user.model');
 const logger = require('../config/logger');
 const fcm = require('./notifications/fcm.service');
+const deviceTokens = require('./notifications/device-token.service');
 
 const TYPES = ['update', 'alert', 'promo'];
 const PUSH_CONCURRENCY = 10;
@@ -59,20 +60,22 @@ async function validate(body = {}) {
 /** Sends the push to every recipient that has a device token. Never throws. */
 async function pushToUsers(userIds, announcement) {
   try {
-    const users = await User.find({ _id: { $in: userIds }, fcm_token: { $nin: [null, ''] } }).select('_id fcm_token').lean();
+    const users = await User.find({ _id: { $in: userIds }, fcm_token: { $nin: [null, ''] } }).select('_id fcm_token fcm_tokens').lean();
     const data = { type: 'announcement', announcement_id: String(announcement._id), announcement_type: announcement.type };
+    // NEW IMPLEMENTATION — NODE.JS PROJECT: one push per signed-in device of every recipient.
+    const targets = users.flatMap((u) => deviceTokens.tokensOf(u).map((token) => ({ userId: u._id, token })));
     let sent = 0;
-    for (let i = 0; i < users.length; i += PUSH_CONCURRENCY) {
-      const batch = users.slice(i, i + PUSH_CONCURRENCY);
-      const results = await Promise.all(batch.map((u) => fcm.send(u.fcm_token, { title: announcement.title, body: announcement.description, data })));
+    for (let i = 0; i < targets.length; i += PUSH_CONCURRENCY) {
+      const batch = targets.slice(i, i + PUSH_CONCURRENCY);
+      const results = await Promise.all(batch.map((t) => fcm.send(t.token, { title: announcement.title, body: announcement.description, data })));
       for (let j = 0; j < batch.length; j += 1) {
         if (results[j].status === 'sent') sent += 1;
-        if (results[j].status === 'invalid_token') await User.updateOne({ _id: batch[j]._id, fcm_token: batch[j].fcm_token }, { $set: { fcm_token: null } });
+        if (results[j].status === 'invalid_token') await deviceTokens.removeToken(batch[j].userId, batch[j].token);
       }
       if (results.some((r) => r.status === 'disabled')) break; // FCM not configured — nothing to send
     }
-    logger.info(`[announcements] push for ${announcement._id}: ${sent}/${users.length} sent`);
-    return { sent, tokens: users.length };
+    logger.info(`[announcements] push for ${announcement._id}: ${sent}/${targets.length} devices (${users.length} users)`);
+    return { sent, tokens: targets.length };
   } catch (err) {
     logger.error(`[announcements] push failed for ${announcement._id}: ${err.message}`);
     return { sent: 0, error: err.message };

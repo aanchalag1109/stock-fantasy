@@ -223,6 +223,17 @@ describe('notify()', () => {
     assert.equal(notesFor('alice')[0].push_status, 'failed');
   });
 
+  test('every signed-in device gets the push; a dead one is dropped, the others stay', async () => {
+    const alice = db.User.find((u) => same(u._id, ids.alice));
+    alice.fcm_tokens = ['alice-phone', 'alice-tablet', 'token-alice'];
+    fcmResult = () => (pushes[pushes.length - 1].token === 'alice-tablet' ? { status: 'invalid_token', error: 'UNREGISTERED' } : { status: 'sent' });
+    await notifications.notify('kyc_approved', { user: ids.alice, dedupeKey: 'multi' });
+    assert.deepEqual(pushes.map((p) => p.token).sort(), ['alice-phone', 'alice-tablet', 'token-alice']);
+    assert.equal(notesFor('alice')[0].push_status, 'sent');
+    assert.deepEqual(alice.fcm_tokens, ['alice-phone', 'token-alice']);
+    assert.equal(alice.fcm_token, 'token-alice');
+  });
+
   test('transient push failures are retried, then given up after 3 attempts', async () => {
     fcmResult = { status: 'failed', retryable: true, error: 'HTTP 503' };
     await notifications.notify('kyc_approved', { user: ids.alice, dedupeKey: 'k' });
