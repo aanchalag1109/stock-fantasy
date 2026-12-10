@@ -2,9 +2,7 @@
         <div class="container">
             <div class="row">
                 <div class="col-lg-4 mb-4">
-                    <a class="navbar-brand fw-bold text-primary-custom fs-4 mb-3 d-block" href="/">
-                        <img src="img/logo.png" alt="ProbTrade" style="height: 50px;">
-                    </a>
+                    <a class="brand-logo mb-3" href="/"><img src="/img/logo-mark.svg" alt=""><span>Prob<b>Trade</b></span></a>
                     <p class="text-muted small">Master the art of fantasy trading with skill based protocol. No real money risk, test your pure strategy and big rewards.</p>
                     <div class="d-flex gap-3">
                         <a href="https://www.instagram.com/probtrade" target="_blank" rel="noopener noreferrer"><i class="fab fa-instagram fs-5"></i></a>
@@ -20,6 +18,7 @@
                     <a href="how-it-works">How it Works</a>
                     <a href="about">About Us</a>
                     <a href="contact">Contact Us</a>
+                    <a href="mailto:contact@probtrade.com">contact@probtrade.com</a>
                 </div>
                 <div class="col-lg-2 col-6 mb-4">
                     <h5>Legal</h5>
@@ -37,7 +36,7 @@
             <hr class="my-4">
             <div class="row align-items-center text-muted small">
                 <div class="col-md-6 text-center text-md-start">
-                    © 2024 ProbTrade. All rights reserved.
+                    © <?php echo date("Y"); ?> ProbTrade. All rights reserved.
                 </div>
                 <div class="col-md-6 text-center text-md-end mt-2 mt-md-0">
                     <i class="fas fa-lock me-1"></i> 100% Secure &nbsp;
@@ -48,5 +47,23 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    (function(){
+        var root=document.documentElement;
+        function apply(t){root.setAttribute('data-theme',t);root.setAttribute('data-bs-theme',t);}
+        document.querySelectorAll('[data-theme-toggle]').forEach(function(b){
+            b.addEventListener('click',function(){
+                var t=root.getAttribute('data-theme')==='dark'?'light':'dark';
+                apply(t);try{localStorage.setItem('pt-theme',t);}catch(e){}
+            });
+        });
+        if(window.matchMedia){
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(e){
+                var saved=null;try{saved=localStorage.getItem('pt-theme');}catch(x){}
+                if(!saved)apply(e.matches?'dark':'light');
+            });
+        }
+    })();
+    </script>
 </body>
 </html>

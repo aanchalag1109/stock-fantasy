@@ -14,8 +14,9 @@
                             <i class="fas fa-envelope"></i>
                         </div>
                         <h5 class="fw-bold mb-3">Email Us</h5>
-                        <p class="text-muted small mb-4">Send us an email and we'll respond within 24 hours</p>
-                        <a href="mailto:manage.probtrade@gmail.com?subject=ProbTrade Inquiry" class="btn btn-primary-custom">
+                        <p class="text-muted small mb-2">Send us an email and we'll respond within 24 hours</p>
+                        <p class="fw-bold mb-4">contact@probtrade.com</p>
+                        <a href="mailto:contact@probtrade.com?subject=ProbTrade Inquiry" class="btn btn-primary-custom">
                             <i class="fas fa-paper-plane me-2"></i>Mail Us
                         </a>
                     </div>
