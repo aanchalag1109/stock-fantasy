@@ -376,9 +376,32 @@ describe('signup, edit username, check-username, and public profile', () => {
     const res = await request(app).get('/api/v1/public-profile/praveen_test');
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.profile.contests_joined, 1);
-    assert.equal(res.body.profile.total_seasons_played, 1);
+    assert.equal(res.body.profile.total_seasons_played, 2);
     assert.equal(res.body.profile.contests_won, 1);
     assert.equal(res.body.profile.win_rate, 100);
+  });
+
+  test('public profile counts a session with an unpriced contest but not one where every contest was cancelled', async () => {
+    const uId = new ObjectId();
+    db.users.push({ _id: uId, old_id: 5059, name: 'Session Rule', username: 'session_rule', mobile: '9549965446' });
+    const cDone = new ObjectId();
+    const cNoResult = new ObjectId();
+    const cCancelled = new ObjectId();
+    db.contests.push(
+      { _id: cDone, old_id: 2185, status: 'completed', is_calculated: true, league_session_id: 't614' },
+      { _id: cNoResult, old_id: 2176, status: 'completed', is_calculated: false, league_session_id: 't612' },
+      { _id: cCancelled, old_id: 2120, status: 'cancelled', is_calculated: true, league_session_id: 't582' },
+    );
+    db.entries.push(
+      { _id: new ObjectId(), user_id: uId, contest_id: cDone, session_id: 't614', rank: 40, prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: cNoResult, session_id: 't612', rank: null, prize_amount: 0 },
+      { _id: new ObjectId(), user_id: uId, contest_id: cCancelled, session_id: 't582', rank: null, prize_amount: 0 },
+    );
+    const res = await request(app).get('/api/v1/public-profile/session_rule');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.profile.total_seasons_played, 2);
+    assert.equal(res.body.profile.contests_joined, 1);
+    assert.equal(res.body.profile.contests_won, 0);
   });
 
   test('public profile scales unlinked legacy winnings transactions by distinct contests so multi-entry users stay accurate', async () => {
