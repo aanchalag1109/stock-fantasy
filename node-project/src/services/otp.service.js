@@ -164,6 +164,8 @@ async function verifyOtp(mobile, purpose, otp) {
 function sendVerifyError(res, result) {
   const body = { success: false, message: result.message };
   if (result.attempts_remaining !== undefined) body.attempts_remaining = result.attempts_remaining;
+  // The code / token itself was wrong, expired or for another number: the app should ask for a new one.
+  if (result.status === 400 || result.status === 429) body.otp_invalid = true;
   return res.status(result.status).json(body);
 }
 

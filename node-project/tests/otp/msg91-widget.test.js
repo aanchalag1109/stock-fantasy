@@ -141,6 +141,7 @@ describe('MSG91 OTP Widget (Indian SMS, International SMS, Gmail OTP)', () => {
       name: 'Asha', email: 'asha@gmail.com', mobile: '9876543210', password: 'secret123', access_token: 'bad-tok',
     });
     assert.equal(res.status, 400);
+    assert.equal(res.body.otp_invalid, true, 'app asks for a new code');
     assert.equal(db.users.length, 0);
   });
 
