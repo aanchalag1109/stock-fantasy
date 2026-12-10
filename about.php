@@ -147,24 +147,4 @@
         </div>
     </section>
 
-    <section class="py-5 bg-white">
-        <div class="container">
-            <div class="row justify-content-center">
-                <div class="col-lg-8">
-                    <div class="custom-card text-center">
-                        <div class="step-icon" style="background: var(--primary-blue); color: white;">
-                            <i class="fas fa-map-marker-alt"></i>
-                        </div>
-                        <h4 class="fw-bold mb-4">Contact <span class="text-primary-custom">Information</span></h4>
-                        <p class="text-muted mb-2"><strong>ProbTrade</strong></p>
-                        <p class="text-muted mb-1">One Canada Square,</p>
-                        <p class="text-muted mb-1">Canary Wharf, London,</p>
-                        <p class="text-muted mb-4">E14 5AB, United Kingdom</p>
-                        <a href="contact.php" class="btn btn-primary-custom">Get in Touch</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
 <?php include 'footer.php'; ?>

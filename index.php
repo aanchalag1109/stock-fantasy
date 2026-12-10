@@ -1,24 +1,38 @@
 <?php include 'header.php'; ?>
 
-    <section class="hero-section mt-5" id="downloadSection">
+    <section class="hero-section" id="downloadSection">
         <div class="container">
-            <div class="row align-items-center">
-                <div class="col-lg-6 mb-5 mb-lg-0 text-center text-lg-start">
-                    <h1 class="hero-title fw-bold mb-3">
-                       <span class="text-primary-custom"> Predict Stocks & Cryptos </span><br>
-                        Join Contests  <br>
-                        Win Rewards <br>
-                        <span class="text-primary-custom">ProbTrade</span>
-                    </h1>
-                    <p class="lead text-muted mb-4">
-                       Skill-based fantasy trading contests.
-Join with entry fees, predict market moves & climb the leaderboard.                    </p>
-                    <a href="https://probtrade.com/admin/public/prob.apk" class="btn btn-primary-custom btn-lg">
-                        <i class="fab fa-android me-2"></i> Download for Android
-                    </a>
+            <div class="text-center">
+                <span class="hero-badge mb-4"><i class="fas fa-bolt text-primary-custom"></i> Skill-based fantasy trading contests</span>
+                <h1 class="hero-title mb-4">Predict Stocks &amp; Crypto.<br>Join Contests, <span class="text-primary-custom">Win Rewards</span></h1>
+                <p class="hero-sub text-muted mx-auto mb-4">Join with entry fees, predict market moves and climb the leaderboard. No capital at risk &mdash; just skill, strategy and rewards on ProbTrade.</p>
+                <div class="d-flex flex-wrap justify-content-center gap-3">
+                    <a href="https://probtrade.com/admin/public/prob.apk" class="btn btn-primary-custom btn-lg"><i class="fab fa-android me-2"></i>Download for Android</a>
+                    <a href="how-it-works" class="btn btn-ghost btn-lg">How it works <i class="fas fa-arrow-right ms-1"></i></a>
                 </div>
-                <div class="col-lg-6 text-center">
-                    <img src="img/hero2.jpeg" alt="App Mockup" class="phone-mockup img-fluid">
+            </div>
+
+            <div class="dash mt-5 mx-auto" style="max-width: 980px;" aria-hidden="true">
+                <div class="dash-bar"><i></i><i></i><i></i><div class="search"><i class="fas fa-search me-2" style="display:inline;background:none;width:auto;height:auto;"></i>Search contests, markets, players&hellip;</div></div>
+                <div class="row g-3">
+                    <div class="col-6 col-md-3"><div class="stat"><small>Prize Pool</small><div class="v">&#8377;10,00,000</div><div class="d up">&#9650; Indian Market</div></div></div>
+                    <div class="col-6 col-md-3"><div class="stat"><small>Entry Fee</small><div class="v">&#8377;49</div><div class="d up">&#9650; 10,000 spots</div></div></div>
+                    <div class="col-6 col-md-3"><div class="stat"><small>Your Rank</small><div class="v">#128</div><div class="d up">&#9650; +42 today</div></div></div>
+                    <div class="col-6 col-md-3"><div class="stat"><small>Basket Return</small><div class="v">+8.6%</div><div class="d up">&#9650; vs market</div></div></div>
+                    <div class="col-md-8">
+                        <div class="chart-box">
+                            <div class="d-flex justify-content-between mb-3"><strong class="small">Basket performance</strong><small class="text-muted">This week</small></div>
+                            <div class="bars"><span style="height:35%"></span><span style="height:48%"></span><span style="height:42%"></span><span style="height:62%"></span><span style="height:55%"></span><span style="height:78%"></span><span style="height:92%"></span></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="chart-box">
+                            <strong class="small d-block mb-2">Leaderboard</strong>
+                            <div class="lb-row"><div class="av">RK</div><span class="flex-grow-1">Rahul K.</span><strong class="up">+12.4%</strong></div>
+                            <div class="lb-row"><div class="av">PS</div><span class="flex-grow-1">Priya S.</span><strong class="up">+10.1%</strong></div>
+                            <div class="lb-row"><div class="av">AV</div><span class="flex-grow-1">Amit V.</span><strong class="up">+9.3%</strong></div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -27,6 +41,7 @@ Join with entry fees, predict market moves & climb the leaderboard.             
     <section class="py-5 bg-white">
         <div class="container">
             <div class="text-center mb-5">
+                <span class="section-label">About the platform</span>
                 <h2 class="fw-bold">What is <span class="text-primary-custom">ProbTrade?</span></h2>
                 <p class="text-muted col-lg-8 mx-auto" style="line-height: 1.8; font-weight: 500;">ProbTrade is a skill-based trading contest platform where you can practice, compete, and earn from the markets. No Capital, No Risk — just skills, strategy, and rewards. Build confidence, enjoy contests, and grow smarter as a trader!</p>
             </div>
@@ -356,9 +371,11 @@ Join with entry fees, predict market moves & climb the leaderboard.             
 
     <section class="cta-section">
         <div class="container">
-            <h2 class="display-5 fw-bold mb-3">Ready to <br> <span class="text-primary-custom">Start Winning?</span></h2>
-            <p class="text-muted mb-4 col-lg-6 mx-auto">Start your fantasy trading journey today with ProbTrade. Experience skill-based contests without risking real capital!</p>
-            <button class="btn btn-primary-custom btn-lg" onclick="window.location.href='https://probtrade.com/admin/public/prob.apk'">Get Started</button>
+            <div class="cta-box">
+                <h2 class="display-5 fw-bold mb-3">Ready to Start Winning?</h2>
+                <p class="text-muted mb-4 col-lg-6 mx-auto">Start your fantasy trading journey today with ProbTrade. Experience skill-based contests without risking real capital!</p>
+                <a class="btn btn-light btn-lg" href="https://probtrade.com/admin/public/prob.apk">Get Started</a>
+            </div>
         </div>
     </section>
 
