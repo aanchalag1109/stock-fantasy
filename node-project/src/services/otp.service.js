@@ -86,6 +86,9 @@ async function deliverOtp(mobile, otp, purpose) {
  * { ok: false, status, message, retry_after }.
  */
 async function sendOtp(mobile, purpose) {
+  if (config.OTP_LOCAL_DISABLED) {
+    return { ok: false, status: 410, message: 'OTP is sent by the MSG91 verification widget. Please use it.' };
+  }
   const now = Date.now();
   const recent = await OtpVerification.findOne({ mobile, purpose, consumed_at: null }).sort({ created_at: -1 }).lean();
   if (recent) {
@@ -119,6 +122,9 @@ async function sendOtp(mobile, purpose) {
  * { ok: false, status, message, attempts_remaining? }.
  */
 async function verifyOtp(mobile, purpose, otp) {
+  if (config.OTP_LOCAL_DISABLED) {
+    return { ok: false, status: 400, message: 'Verify with the MSG91 widget (access_token).' };
+  }
   const code = String(otp || '').trim();
   if (!/^\d{6}$/.test(code)) {
     return { ok: false, status: 400, message: 'Please enter a valid 6-digit OTP.' };

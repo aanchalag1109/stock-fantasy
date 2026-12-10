@@ -494,7 +494,7 @@ const updatePaymentDetails = async (req, res) => {
     const trc = String(b.usdt_trc20_address || '').trim();
     const bep = String(b.usdt_bep20_address || '').trim();
     const hasUsdt = Boolean(address || trc || bep);
-    const result = await payoutDetails.save(user, { usdt: hasUsdt ? b : null }, b.otp);
+    const result = await payoutDetails.save(user, { usdt: hasUsdt ? b : null }, b.otp, msg91Service.extractAccessToken(b));
     if (!result.ok) {
       const { ok, status, ...body } = result;
       return res.status(status).json({ status: 'error', ...body });

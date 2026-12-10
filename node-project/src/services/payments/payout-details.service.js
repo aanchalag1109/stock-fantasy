@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const User = require('../../models/user.model');
 const config = require('../../config/env');
 const settings = require('../deposit-withdrawal-settings.service');
-const otpService = require('../otp.service');
+const msg91Service = require('../msg91.service');
 
 const OTP_PURPOSE = 'payout_details';
 const METHODS = ['BANK', 'UPI'];
@@ -325,14 +325,15 @@ const EMPTY = {
 };
 
 /** The OTP check. Runs after validation, so a rejected form does not use up the code. */
-async function checkOtp(user, otp) {
+async function checkOtp(user, otp, accessToken) {
   if (!config.PAYOUT_DETAILS_OTP) return { ok: true };
   const mobile = clean(user.mobile);
   if (!mobile) return fail(400, 'Add a mobile number to your profile first.');
-  if (!clean(otp)) {
+  if (!clean(otp) && !clean(accessToken)) {
     return fail(403, 'Verify with the OTP sent to your registered mobile.', { otp_required: true, otp_purpose: OTP_PURPOSE });
   }
-  const result = await otpService.verifyOtp(mobile, OTP_PURPOSE, otp);
+  // MSG91 widget access token when the app sends one, otherwise the local OTP (see msg91.service.verifyOtpOrMsg91).
+  const result = await msg91Service.verifyOtpOrMsg91({ mobile, email: user.email, purpose: OTP_PURPOSE, otp, accessToken: clean(accessToken) });
   if (result.ok) return result;
   return fail(result.status, result.message, { otp_invalid: true, ...(result.attempts_remaining !== undefined ? { attempts_remaining: result.attempts_remaining } : {}) });
 }
@@ -343,7 +344,7 @@ async function checkOtp(user, otp) {
  * @param {{ bank?:object|null, upi?:object|null, usdt?:object|null }} parts
  * @returns {Promise<{ ok:true, details:object } | { ok:false, status:number, message:string, errors?:object }>}
  */
-async function save(user, parts, otp) {
+async function save(user, parts, otp, accessToken) {
   const network = await settings.getWithdrawalNetwork();
   const current = (user.payment_details && typeof user.payment_details.toObject === 'function' ? user.payment_details.toObject() : user.payment_details) || {};
   const errors = {};
@@ -361,7 +362,7 @@ async function save(user, parts, otp) {
   const upiKeepsName = set.account_number && !('upi_id' in set) && clean(current.upi_id) && !clean(current.upi_holder_name) && !clean(current.account_number);
   if (upiKeepsName) set.upi_holder_name = clean(current.account_holder_name) || null;
 
-  const verified = await checkOtp(user, otp);
+  const verified = await checkOtp(user, otp, accessToken);
   if (!verified.ok) return verified;
   await User.updateOne({ _id: user._id, payment_details: null }, { $set: { payment_details: {} } }); // dotted paths need an object
   await User.updateOne({ _id: user._id }, { $set: Object.fromEntries(Object.entries(set).map(([k, v]) => [`payment_details.${k}`, v])) });

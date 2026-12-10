@@ -461,3 +461,34 @@ describe('dual TRC20 & BEP20 USDT addresses + Admin BOTH setting', () => {
     assert.equal(pd().usdt_wallet_address, '');
   });
 });
+
+describe('MSG91 widget token', () => {
+  beforeEach(reset);
+  const msg91 = require('../../src/services/msg91.service');
+  const origKey = config.MSG91.authKey;
+  const origLocal = config.OTP_LOCAL_DISABLED;
+  const restore = () => { msg91.setHttpPost(null); config.MSG91.authKey = origKey; config.OTP_LOCAL_DISABLED = origLocal; };
+
+  test('a verified widget token for the registered mobile saves the change, with no local OTP', async () => {
+    config.MSG91.authKey = 'AK';
+    config.OTP_LOCAL_DISABLED = true;
+    msg91.setHttpPost(async () => ({ data: { type: 'success', message: '919876543210' } }));
+    try {
+      const res = await post('/payout-details/bank', { ...BANK, access_token: 'tok' });
+      assert.equal(res.status, 200, res.text);
+      assert.ok(Object.keys(pd()).length > 0, 'saved');
+    } finally { restore(); }
+  });
+
+  test('static 123456 is rejected when the local OTP is disabled; another mobile token is rejected', async () => {
+    config.MSG91.authKey = 'AK';
+    config.OTP_LOCAL_DISABLED = true;
+    try {
+      assert.equal((await request(app).post('/api/v1/send-otp').send({ mobile: '9876543210', purpose: 'payout_details' })).status, 410);
+      assert.equal((await post('/payout-details/bank', { ...BANK, otp: OTP })).status, 400);
+      msg91.setHttpPost(async () => ({ data: { type: 'success', message: '919000000000' } }));
+      assert.equal((await post('/payout-details/bank', { ...BANK, access_token: 'tok' })).status, 400);
+      assert.deepEqual(pd(), {});
+    } finally { restore(); }
+  });
+});

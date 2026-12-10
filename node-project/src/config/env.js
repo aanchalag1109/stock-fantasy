@@ -14,6 +14,8 @@ module.exports = {
 
   // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
   // Static OTP while SMS_ENABLED is false; a random OTP sent by SMS otherwise (see src/services/otp.service.js).
+  // OTP_LOCAL_DISABLED=true: no OTP is issued or accepted by this server (not even the static one); only MSG91 widget access tokens work.
+  OTP_LOCAL_DISABLED: process.env.OTP_LOCAL_DISABLED === 'true',
   OTP_STATIC_CODE: /^\d{6}$/.test(process.env.OTP_STATIC_CODE || '') ? process.env.OTP_STATIC_CODE : '123456',
 
   // NEW IMPLEMENTATION — NODE.JS PROJECT: changing bank / UPI / USDT payout details needs an OTP. Set
