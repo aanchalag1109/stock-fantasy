@@ -61,6 +61,9 @@ function parseVersionCode(value) {
   return num > 0 && num <= MAX_VERSION_CODE ? num : null;
 }
 
+// The app is not on the Play Store: this one exact website APK link is also accepted (no other host or path).
+const ALLOWED_APK_URL = 'https://probtrade.com/admin/public/prob.apk';
+
 /**
  * Accepts only https://play.google.com/store/apps/details?id=<package>[&hl=..].
  * Returns { url, packageName } with a normalised URL, or { error }.
@@ -72,12 +75,13 @@ function parsePlayStoreUrl(input) {
   } catch (e) {
     return { error: 'Google Play Store URL must be a valid URL.' };
   }
+  if (url.href === ALLOWED_APK_URL) return { url: ALLOWED_APK_URL, packageName: null };
   if (url.protocol !== 'https:') return { error: 'Google Play Store URL must use HTTPS.' };
   if (url.hostname !== 'play.google.com' || url.port || url.username || url.password) {
     return { error: 'Google Play Store URL must point to play.google.com.' };
   }
   if (url.pathname.replace(/\/+$/, '') !== '/store/apps/details') {
-    return { error: 'Google Play Store URL must be an app listing (https://play.google.com/store/apps/details?id=...).' };
+    return { error: 'Store link must be a Google Play listing (https://play.google.com/store/apps/details?id=...) or the ProbTrade APK link.' };
   }
   const packageName = url.searchParams.get('id') || '';
   if (!PACKAGE_PATTERN.test(packageName) || packageName.length > 255) {

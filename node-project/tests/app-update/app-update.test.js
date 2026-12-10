@@ -98,11 +98,23 @@ describe('validation', () => {
       'https://play.google.com/store/apps/details',
       'https://play.google.com/store/apps/details?id=noDots',
       'https://play.google.com/store/apps/details?id=com.example.trade&redirect=https://evil.com',
-      'https://probtrade.com/admin/public/prob.apk',
+      'https://probtrade.com/admin/public/other.apk',
+      'http://probtrade.com/admin/public/prob.apk',
+      'https://probtrade.com/admin/public/prob.apk?x=1',
+      'https://probtrade.com.evil.com/admin/public/prob.apk',
+      'https://evil.com/admin/public/prob.apk',
       'javascript:alert(1)',
       'not a url',
     ];
     rejected.forEach((url) => assert.ok(service.parsePlayStoreUrl(url).error, url));
+  });
+
+  test('the exact ProbTrade APK link is accepted as the store link, nothing else on that host', () => {
+    const apk = 'https://probtrade.com/admin/public/prob.apk';
+    assert.equal(service.parsePlayStoreUrl(apk).url, apk);
+    const ok = service.validate({ ...POLICY, play_store_url: apk, update_policy_enabled: 'on' });
+    assert.deepEqual(ok.errors, {});
+    assert.equal(ok.values.play_store_url, apk);
   });
 
   test('validate() checks every field and the version range', () => {
