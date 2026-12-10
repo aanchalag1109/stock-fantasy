@@ -116,7 +116,7 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
     assert.equal(db.entries.length, 8);
     assert.equal(db.contests[0].bots_joined, false);
 
-    // 10 sec before start (within 15s flush) → finishes remaining bots (2 more → 10/10) and marks bots_joined = true
+    // 10 sec before start (within the final flush window) → finishes remaining bots (2 more → 10/10) and marks bots_joined = true
     const final = await runBotAutoJoin(new Date(startTime.getTime() - 10 * 1000));
     assert.equal(final.bots_joined, 2);
     assert.equal(db.entries.length, 10);
@@ -135,6 +135,25 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
     const after = await runBotAutoJoin(new Date(startTime.getTime() - 5 * 1000));
     assert.deepEqual(after, { contests: 0, bots_joined: 0 });
     assert.equal(db.entries.length, 10);
+  });
+
+  test('fills every bot when 30 s ticks land exactly on the session start (no tick inside the last 15 s)', async () => {
+    // Old 15 s flush left bot_count x 30 s / 30 m = 1/60 of the bots out, so use 120 bots (2 missing)
+    for (let i = 0; i < 110; i += 1) db.users.push({ _id: new ObjectId(), name: `Extra bot ${i}`, is_test_user: true });
+    db.contests[0].bot_count = 120;
+    db.contests[0].participants = 122;
+    // 2 real baskets already in the contest; they must not eat into the bot quota
+    const real = db.users.find((u) => !u.is_test_user);
+    db.entries.push({ _id: new ObjectId(), user_id: real._id, contest_id: db.contests[0]._id });
+    db.entries.push({ _id: new ObjectId(), user_id: real._id, contest_id: db.contests[0]._id });
+    // Ticks every 30 s from T-30m up to T-30 s; the tick at T is skipped because start_time > now is false
+    for (let t = 30 * 60; t >= 30; t -= 30) {
+      await runBotAutoJoin(new Date(startTime.getTime() - t * 1000));
+    }
+    const botIds = new Set(db.users.filter((u) => u.is_test_user).map((u) => String(u._id)));
+    assert.equal(db.entries.filter((e) => botIds.has(String(e.user_id))).length, 120);
+    assert.equal(db.entries.length, 122);
+    assert.equal(db.contests[0].bots_joined, true);
   });
 
   test('contest created inside the X-minutes-before window paces from created_at instead of dumping at creation', async () => {

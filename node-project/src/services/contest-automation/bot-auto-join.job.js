@@ -8,7 +8,7 @@
  *          contests starting at `bot_join_at` (or `session.start_time - bot_join_minutes_before`).
  *          - Joins slowly when there is plenty of time left before session start.
  *          - Accelerates (quadratic curve) as `session.start_time` approaches.
- *          - Finishes all remaining bots in the final minute before start, then marks `bots_joined: true`.
+ *          - Finishes all remaining bots in the last FINAL_FLUSH_MS before start, then marks `bots_joined: true`.
  */
 
 const LeagueSession = require('../../models/league-session.model');
@@ -20,7 +20,12 @@ const logger = require('../../config/logger');
 const { keysOf } = require('../../helpers/mobile-compat');
 const formats = require('../contest-formats');
 
-const FINAL_FLUSH_MS = 15 * 1000;
+// The job ticks every 30 s (scheduler.js) and stops seeing a session once start_time <= now.
+// The flush window must span several ticks: at 15 s, when start_time sat on a tick
+// (e.g. 10:00:00) the last tick before start was at T-30 s, outside the window, so the
+// final few bots (~bot_count x 30 s / window) never joined. 2 min = 4 ticks, so a slow
+// or skipped tick still leaves later ones to finish.
+const FINAL_FLUSH_MS = 2 * 60 * 1000;
 
 function triggerTimeFor(contest, session) {
   const mins = Number(contest.bot_join_minutes_before) > 0 ? Number(contest.bot_join_minutes_before) : 30;
