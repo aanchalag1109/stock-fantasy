@@ -4,7 +4,7 @@
         <div class="container">
             <div class="text-center">
                 <span class="hero-badge mb-4"><i class="fas fa-bolt text-primary-custom"></i> Skill-based fantasy trading contests</span>
-                <h1 class="hero-title mb-4">Predict Stocks &amp; Crypto.<br>Join Contests, <span class="text-primary-custom">Win Rewards</span></h1>
+                <h1 class="hero-title mb-4">Predict Markets.<br>Join Contests, <span class="text-primary-custom">Win Rewards</span></h1>
                 <p class="hero-sub text-muted mx-auto mb-4">Join with entry fees, predict market moves and climb the leaderboard. No capital at risk &mdash; just skill, strategy and rewards on ProbTrade.</p>
                 <div class="d-flex flex-wrap justify-content-center gap-3">
                     <a href="https://probtrade.com/admin/public/prob.apk" class="btn btn-primary-custom btn-lg"><i class="fab fa-android me-2"></i>Download for Android</a>
@@ -12,25 +12,61 @@
                 </div>
             </div>
 
-            <div class="dash mt-5 mx-auto" style="max-width: 980px;" aria-hidden="true">
-                <div class="dash-bar"><i></i><i></i><i></i><div class="search"><i class="fas fa-search me-2" style="display:inline;background:none;width:auto;height:auto;"></i>Search contests, markets, players&hellip;</div></div>
+            <div class="dash app-mock mt-5 mx-auto" style="max-width: 1040px;" aria-hidden="true">
                 <div class="row g-3">
-                    <div class="col-6 col-md-3"><div class="stat"><small>Prize Pool</small><div class="v">&#8377;10,00,000</div><div class="d up">&#9650; Indian Market</div></div></div>
-                    <div class="col-6 col-md-3"><div class="stat"><small>Entry Fee</small><div class="v">&#8377;49</div><div class="d up">&#9650; 10,000 spots</div></div></div>
-                    <div class="col-6 col-md-3"><div class="stat"><small>Your Rank</small><div class="v">#128</div><div class="d up">&#9650; +42 today</div></div></div>
-                    <div class="col-6 col-md-3"><div class="stat"><small>Basket Return</small><div class="v">+8.6%</div><div class="d up">&#9650; vs market</div></div></div>
-                    <div class="col-md-8">
-                        <div class="chart-box">
-                            <div class="d-flex justify-content-between mb-3"><strong class="small">Basket performance</strong><small class="text-muted">This week</small></div>
-                            <div class="bars"><span style="height:35%"></span><span style="height:48%"></span><span style="height:42%"></span><span style="height:62%"></span><span style="height:55%"></span><span style="height:78%"></span><span style="height:92%"></span></div>
+                    <div class="col-lg-4">
+                        <div class="am-panel">
+                            <div class="am-head">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span class="am-brand"><img src="/img/logo-full-white.png" alt="" width="98" height="22"></span>
+                                    <span class="am-live"><i></i>LIVE</span>
+                                </div>
+                                <div class="d-flex align-items-end justify-content-between mt-3">
+                                    <div class="am-title">Stock<br>Session</div>
+                                    <div class="text-end"><small>Prize Pool</small><div class="am-pool">10,00,000</div></div>
+                                </div>
+                            </div>
+                            <div class="am-body">
+                                <strong class="small d-block mb-2">Sessions</strong>
+                                <div class="am-session active"><div class="am-ic"><i class="fas fa-chart-line"></i></div><div class="flex-grow-1"><b>Indian Market</b><small>Ends in 02:14:36 &middot; 6 contests</small></div><span class="am-tag live">Live</span></div>
+                                <div class="am-session"><div class="am-ic"><i class="fab fa-bitcoin"></i></div><div class="flex-grow-1"><b>Crypto</b><small>Starts 6:00 PM &middot; 4 contests</small></div><span class="am-tag">Upcoming</span></div>
+                                <div class="am-session"><div class="am-ic"><i class="fas fa-flag-usa"></i></div><div class="flex-grow-1"><b>US Market</b><small>Starts 7:30 PM &middot; 5 contests</small></div><span class="am-tag">Upcoming</span></div>
+                            </div>
                         </div>
                     </div>
-                    <div class="col-md-4">
-                        <div class="chart-box">
-                            <strong class="small d-block mb-2">Leaderboard</strong>
-                            <div class="lb-row"><div class="av">RK</div><span class="flex-grow-1">Rahul K.</span><strong class="up">+12.4%</strong></div>
-                            <div class="lb-row"><div class="av">PS</div><span class="flex-grow-1">Priya S.</span><strong class="up">+10.1%</strong></div>
-                            <div class="lb-row"><div class="av">AV</div><span class="flex-grow-1">Amit V.</span><strong class="up">+9.3%</strong></div>
+                    <div class="col-md-6 col-lg-4">
+                        <div class="am-panel am-pad">
+                            <div class="d-flex justify-content-between align-items-center mb-2"><strong class="small">Contests</strong><small class="text-muted">Indian Market</small></div>
+                            <div class="am-contest">
+                                <div class="d-flex justify-content-between"><b>Mega Contest</b><span class="am-chip">Guaranteed</span></div>
+                                <div class="d-flex justify-content-between am-meta"><span>Prize Pool <b>10,00,000</b></span><span>Entry <b>49</b></span></div>
+                                <div class="progress my-2"><div class="progress-bar bg-primary" style="width: 58%"></div></div>
+                                <div class="d-flex justify-content-between align-items-center"><small class="text-muted">4,180 spots left</small><span class="am-join">Join</span></div>
+                            </div>
+                            <div class="am-contest">
+                                <div class="d-flex justify-content-between"><b>Head to Head</b><span class="am-chip">H2H</span></div>
+                                <div class="d-flex justify-content-between am-meta"><span>Prize Pool <b>90</b></span><span>Entry <b>50</b></span></div>
+                                <div class="progress my-2"><div class="progress-bar bg-primary" style="width: 50%"></div></div>
+                                <div class="d-flex justify-content-between align-items-center"><small class="text-muted">1 spot left</small><span class="am-join">Join</span></div>
+                            </div>
+                            <div class="am-contest mb-0">
+                                <div class="d-flex justify-content-between"><b>3x Multiplier</b><span class="am-chip">3x</span></div>
+                                <div class="d-flex justify-content-between am-meta"><span>Win <b>3x entry</b></span><span>Entry <b>25</b></span></div>
+                                <div class="progress my-2"><div class="progress-bar bg-primary" style="width: 72%"></div></div>
+                                <div class="d-flex justify-content-between align-items-center"><small class="text-muted">28 spots left</small><span class="am-join">Join</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-4">
+                        <div class="am-panel am-pad">
+                            <strong class="small d-block mb-2">Contest Leaderboard</strong>
+                            <div class="am-lb-h"><span>Rank</span><span class="ms-auto">Points</span><span class="am-prize">Prize</span></div>
+                            <div class="am-lb top"><span class="am-rk"><i class="fas fa-trophy" style="color:#F5B301"></i></span><div class="av">TP</div><span class="flex-grow-1 text-truncate">TraderPro99</span><span>845.5</span><b class="am-prize">10,00,000</b></div>
+                            <div class="am-lb"><span class="am-rk"><i class="fas fa-trophy" style="color:#A3ADBA"></i></span><div class="av">SG</div><span class="flex-grow-1 text-truncate">StockGuru</span><span>810.0</span><b class="am-prize">2,50,000</b></div>
+                            <div class="am-lb"><span class="am-rk"><i class="fas fa-trophy" style="color:#CD7F32"></i></span><div class="av">CK</div><span class="flex-grow-1 text-truncate">CryptoKing</span><span>808.5</span><b class="am-prize">1,00,000</b></div>
+                            <div class="am-lb"><span class="am-rk">4</span><div class="av">AB</div><span class="flex-grow-1 text-truncate">AlphaBet</span><span>801.0</span><b class="am-prize">50,000</b></div>
+                            <div class="am-lb"><span class="am-rk">5</span><div class="av">MQ</div><span class="flex-grow-1 text-truncate">MarketQueen</span><span>795.0</span><b class="am-prize">25,000</b></div>
+                            <div class="am-you mt-2"><span class="am-rk">#128</span><span class="flex-grow-1 ms-2">You</span><span>742.0</span><b class="am-prize up">&#9650; 42</b></div>
                         </div>
                     </div>
                 </div>
@@ -104,7 +140,7 @@
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Entry Fee:</span>
-                            <span class="fw-bold text-dark">₹49</span>
+                            <span class="fw-bold text-dark">49</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Total Spots:</span>
@@ -133,7 +169,7 @@
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Entry Fee:</span>
-                            <span class="fw-bold text-dark">₹25</span>
+                            <span class="fw-bold text-dark">25</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Total Spots:</span>
@@ -162,7 +198,7 @@
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Entry Fee:</span>
-                            <span class="fw-bold text-dark">₹19</span>
+                            <span class="fw-bold text-dark">19</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Total Spots:</span>
