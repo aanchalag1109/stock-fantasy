@@ -258,7 +258,13 @@
                 <h1 class="h5 mb-0"><%= typeof title !== 'undefined' ? title : 'Dashboard' %></h1>
                 <div class="d-flex align-items-center">
                     <%# NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — removed the dummy notification bell (hardcoded sample alert, links went nowhere) %>
-                    <div class="dropdown ms-2" x-data="{ open: false }">
+                    <%# NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — always-visible Logout in the top bar on every admin page %>
+                    <form action="/logout" method="POST" class="m-0 order-last ms-2">
+                        <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center" title="Logout" aria-label="Logout">
+                            <i class="bi bi-box-arrow-right"></i><span class="ms-1 d-none d-sm-inline">Logout</span>
+                        </button>
+                    </form>
+                    <div class="dropdown ms-2 position-relative" x-data="{ open: false }">
                         <button @click="open = !open" class="btn btn-link text-dark text-decoration-none d-flex align-items-center" type="button">
                             <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                                 <%= adminInitial %>
@@ -266,7 +272,8 @@
                             <span class="ms-2 d-none d-md-inline"><%= adminName %></span>
                             <i class="bi bi-chevron-down ms-1"></i>
                         </button>
-                        <div x-show="open" @click.away="open = false" class="dropdown-menu dropdown-menu-end shadow">
+                        <%# NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — Bootstrap hides .dropdown-menu unless it has .show, so x-show alone never opened this menu (no visible logout). %>
+                        <div x-show="open" @click.away="open = false" :class="{ 'show': open }" class="dropdown-menu dropdown-menu-end shadow" style="right: 0; left: auto;">
                             <h6 class="dropdown-header">Welcome, <%= adminName %></h6>
                             <%# NEW IMPLEMENTATION — NODE.JS PROJECT: Admin User Access Control — show role, hide links the admin cannot open %>
                             <div class="px-3 pb-1 small text-muted"><i class="bi bi-shield me-1"></i><%= locals.adminRoleName || 'No role assigned' %></div>
