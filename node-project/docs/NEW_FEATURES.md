@@ -58,6 +58,8 @@ Sends session reminders, winnings, deposit, withdrawal, refund, wallet-adjustmen
 
 ## 5. OTP-only Login and Signup
 Mobile login and signup require an OTP. With `SMS_ENABLED=true` a random 6-digit OTP is sent by SMS through apitxt.com (DLT route); otherwise the static `OTP_STATIC_CODE` is used and nothing is sent. If the SMS fails, send-otp returns `502` and the OTP is discarded so the user can retry at once.
+- **MSG91 send (server-side):** with `MSG91_SEND_ENABLED=true` (+ `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID`) send-otp sends a random OTP through the MSG91 Send OTP API and verifies it locally; the static OTP is off. It takes priority over `SMS_ENABLED`. The widget access-token flow keeps working in parallel.
+- **Widget-only mode:** `OTP_LOCAL_DISABLED=true` stops this server issuing or accepting its own OTP (static 123456 included). Login, signup, password and profile changes then need the MSG91 widget `access_token`, and payout-details changes also accept `access_token` (verified for the account's mobile or email).
 - **Config:** `SMS_ENABLED`, `SMS_API_KEY`, `SMS_SENDER_ID`, `SMS_ROUTE`, `SMS_DLT_TEMPLATE_ID`, `SMS_PE_ID`, `SMS_OTP_TEMPLATE` (`{otp}`, `{minutes}`)
 - **New files:** `src/services/otp.service.js`, `src/services/sms.service.js`, `src/controllers/otp.controller.js`, `src/models/otp-verification.model.js`
 - **Modified:** `src/config/env.js`, `.env.example`, `src/controllers/auth.controller.js`, `src/controllers/mobile-api.controller.js`, `src/routes/auth.routes.js`, `src/routes/mobile.routes.js`

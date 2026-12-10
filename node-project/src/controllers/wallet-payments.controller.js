@@ -198,7 +198,7 @@ const savePayout = (partsOf, message) => async (req, res) => {
     const body = req.body || {};
     const parts = partsOf(body);
     if (!parts) return fail(res, 400, 'type must be bank, upi or usdt.');
-    const result = await payouts.save(user, parts, body.otp);
+    const result = await payouts.save(user, parts, body.otp, require('../services/msg91.service').extractAccessToken(body));
     if (!result.ok) return failWith(res, result);
     return res.json({ success: true, message, ...result.details });
   } catch (err) {

@@ -14,6 +14,8 @@ module.exports = {
 
   // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
   // Static OTP while SMS_ENABLED is false; a random OTP sent by SMS otherwise (see src/services/otp.service.js).
+  // OTP_LOCAL_DISABLED=true: no OTP is issued or accepted by this server (not even the static one); only MSG91 widget access tokens work.
+  OTP_LOCAL_DISABLED: process.env.OTP_LOCAL_DISABLED === 'true',
   OTP_STATIC_CODE: /^\d{6}$/.test(process.env.OTP_STATIC_CODE || '') ? process.env.OTP_STATIC_CODE : '123456',
 
   // NEW IMPLEMENTATION — NODE.JS PROJECT: changing bank / UPI / USDT payout details needs an OTP. Set
@@ -100,5 +102,10 @@ module.exports = {
     widgetId: (process.env.MSG91_WIDGET_ID || '').trim(),
     verifyUrl: (process.env.MSG91_WIDGET_VERIFY_URL || 'https://control.msg91.com/api/v5/widget/verifyAccessToken').trim(),
     timeoutMs: parseInt(process.env.MSG91_TIMEOUT_MS, 10) || 10000,
+    // Server-side OTP sending through the MSG91 Send OTP API (used by /send-otp when the app does not use the widget).
+    // Set MSG91_SEND_ENABLED=true and MSG91_OTP_TEMPLATE_ID (the DLT-approved OTP template made in the MSG91 panel).
+    sendEnabled: process.env.MSG91_SEND_ENABLED === 'true',
+    otpTemplateId: (process.env.MSG91_OTP_TEMPLATE_ID || '').trim(),
+    sendUrl: (process.env.MSG91_SEND_OTP_URL || 'https://control.msg91.com/api/v5/otp').trim(),
   },
 };

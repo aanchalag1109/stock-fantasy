@@ -121,3 +121,45 @@ describe('otp.service with SMS', () => {
     assert.equal(records.length, 1);
   });
 });
+
+describe('MSG91 server-side OTP', () => {
+  const msg91Service = require('../../src/services/msg91.service');
+  const orig = { ...config.MSG91 };
+  beforeEach(() => {
+    setUp();
+    config.SMS.enabled = false;
+    Object.assign(config.MSG91, { authKey: 'AK', otpTemplateId: 'TPL1', sendEnabled: true });
+  });
+  afterEach(() => {
+    tearDown();
+    Object.assign(config.MSG91, orig);
+    msg91Service.setHttpPost(null);
+  });
+
+  test('sends a random OTP via MSG91 and not the static code', async () => {
+    const posts = [];
+    msg91Service.setHttpPost(async (url, data, opts) => { posts.push({ url, opts }); return { data: { type: 'success', request_id: 'r1' } }; });
+    const r = await otpService.sendOtp('9876543210', 'login');
+    assert.equal(r.ok, true);
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].opts.params.mobile, '919876543210');
+    assert.equal(posts[0].opts.params.template_id, 'TPL1');
+    assert.equal(posts[0].opts.headers.authkey, 'AK');
+    assert.match(String(posts[0].opts.params.otp), /^\d{6}$/);
+    assert.equal(records.length, 1);
+  });
+
+  test('a failed MSG91 send returns 502 and drops the OTP', async () => {
+    msg91Service.setHttpPost(async () => ({ data: { type: 'error', message: 'Template not found' } }));
+    const r = await otpService.sendOtp('9876543210', 'login');
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 502);
+    assert.equal(records.length, 0);
+  });
+
+  test('missing template id fails without a network call', async () => {
+    config.MSG91.otpTemplateId = '';
+    const r = await msg91Service.sendOtpSms('9876543210', '123456');
+    assert.equal(r.ok, false);
+  });
+});
