@@ -1898,14 +1898,15 @@ const getPublicProfile = async (req, res) => {
       if (e.status === 'cancelled') return;
       const contest = e.contest_id != null ? contestByKey.get(String(e.contest_id)) : null;
       if (contest && contest.status === 'cancelled') return;
+      // Sessions count every session the user joined, unless all of their contests in it were cancelled.
+      const sessKey = e.session_id != null ? String(e.session_id) : (contest && contest.league_session_id != null ? String(contest.league_session_id) : null);
+      if (sessKey) seasons.add(sessKey);
       // A contest marked completed without results (its session never got prices) was never played.
       if (contest && contest.status === 'completed' && contest.is_calculated === false) return;
 
       activeEntriesCount += 1;
       const cKey = canonicalContestKey(e.contest_id);
       if (cKey) joinedContests.add(cKey);
-      const sessKey = e.session_id != null ? String(e.session_id) : (contest && contest.league_session_id != null ? String(contest.league_session_id) : null);
-      if (sessKey) seasons.add(sessKey);
 
       if (cKey) {
         entryContestMap.set(String(e._id), cKey);
