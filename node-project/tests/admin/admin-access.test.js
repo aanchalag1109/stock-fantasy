@@ -293,6 +293,21 @@ describe('feature access enforcement', () => {
     assert.equal((await superAdmin.get('/admin-users/create')).status, 200);
   });
 
+  test('every admin page shows a working Logout button in the top bar', async () => {
+    const norole = await loginAs('norole');
+    const page = await norole.get('/profile');
+    assert.equal(page.status, 200);
+    const header = page.text.slice(page.text.indexOf('<header'), page.text.indexOf('</header>'));
+    assert.match(header, /<form action="\/logout" method="POST"[^>]*>\s*<button type="submit"[^>]*title="Logout"/);
+    assert.match(header, /:class="\{ 'show': open \}"/); // account dropdown can actually open
+    const out = await norole.post('/logout');
+    assert.equal(out.status, 302);
+    assert.equal(out.headers.location, '/login');
+    const after = await norole.get('/profile');
+    assert.equal(after.status, 302);
+    assert.match(after.headers.location, /\/login/);
+  });
+
   test('sidebar shows only permitted modules; admin access section only for super admins', async () => {
     const finance = await loginAs('finance');
     const page = await finance.get('/users'); // 403 page is rendered inside the normal layout
