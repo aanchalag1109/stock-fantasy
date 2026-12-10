@@ -100,5 +100,10 @@ module.exports = {
     widgetId: (process.env.MSG91_WIDGET_ID || '').trim(),
     verifyUrl: (process.env.MSG91_WIDGET_VERIFY_URL || 'https://control.msg91.com/api/v5/widget/verifyAccessToken').trim(),
     timeoutMs: parseInt(process.env.MSG91_TIMEOUT_MS, 10) || 10000,
+    // Server-side OTP sending through the MSG91 Send OTP API (used by /send-otp when the app does not use the widget).
+    // Set MSG91_SEND_ENABLED=true and MSG91_OTP_TEMPLATE_ID (the DLT-approved OTP template made in the MSG91 panel).
+    sendEnabled: process.env.MSG91_SEND_ENABLED === 'true',
+    otpTemplateId: (process.env.MSG91_OTP_TEMPLATE_ID || '').trim(),
+    sendUrl: (process.env.MSG91_SEND_OTP_URL || 'https://control.msg91.com/api/v5/otp').trim(),
   },
 };

@@ -111,6 +111,36 @@ async function verifyAccessToken(accessToken, { mobile, email } = {}) {
 }
 
 /**
+ * Sends our own OTP through the MSG91 Send OTP API (template_id = DLT-approved template with ##OTP##).
+ * Resolves to { ok: true, request_id } or { ok: false, code, message }. Never throws.
+ */
+async function sendOtpSms(mobile, otp, expiryMinutes = 5) {
+  const cfg = config.MSG91;
+  const digits = normalizeDigits(mobile);
+  const to = digits.length === 10 ? `91${digits}` : digits;
+  if (!cfg.authKey || !cfg.otpTemplateId) {
+    return { ok: false, code: null, message: 'MSG91 send is not configured (MSG91_AUTH_KEY / MSG91_OTP_TEMPLATE_ID missing)' };
+  }
+  try {
+    const res = await httpPost(
+      cfg.sendUrl,
+      {},
+      {
+        params: { template_id: cfg.otpTemplateId, mobile: to, otp, otp_expiry: expiryMinutes },
+        headers: { authkey: cfg.authKey, 'content-type': 'application/json' },
+        timeout: cfg.timeoutMs,
+      },
+    );
+    const data = res && res.data;
+    if (data && data.type === 'success') return { ok: true, request_id: data.request_id || data.message };
+    return { ok: false, code: null, message: (data && data.message) || 'Unknown MSG91 response' };
+  } catch (err) {
+    const body = err.response && err.response.data;
+    return { ok: false, code: err.response ? err.response.status : null, message: (body && body.message) || err.message };
+  }
+}
+
+/**
  * Unified verification helper: verifies via MSG91 widget `accessToken` when provided,
  * otherwise falls back to the standard 6-digit `otp` check.
  */
@@ -127,6 +157,7 @@ module.exports = {
   extractAccessToken,
   verifyAccessToken,
   verifyOtpOrMsg91,
+  sendOtpSms,
   mobilesMatch,
   setHttpPost,
 };

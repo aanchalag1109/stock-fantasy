@@ -41,8 +41,13 @@ function hashOtp(mobile, purpose, otp) {
   return crypto.createHmac('sha256', config.JWT_SECRET).update(`${mobile}:${purpose}:${otp}`).digest('hex');
 }
 
+// A real OTP is sent when either gateway is on: MSG91 (MSG91_SEND_ENABLED) or apitxt (SMS_ENABLED).
+function realGatewayOn() {
+  return config.MSG91.sendEnabled || config.SMS.enabled;
+}
+
 function generateOtp() {
-  if (!config.SMS.enabled) return config.OTP_STATIC_CODE;
+  if (!realGatewayOn()) return config.OTP_STATIC_CODE;
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
 
@@ -54,6 +59,15 @@ function buildOtpMessage(otp) {
 
 // Resolves to true when the OTP was handed to the SMS provider (or SMS is disabled).
 async function deliverOtp(mobile, otp, purpose) {
+  if (config.MSG91.sendEnabled) {
+    const sent = await require('./msg91.service').sendOtpSms(mobile, otp, OTP_EXPIRY_SECONDS / 60);
+    if (!sent.ok) {
+      logger.error(`OTP MSG91 send failed for ${purpose}: ${mobile} (code ${sent.code}): ${sent.message}`);
+      return false;
+    }
+    logger.info(`OTP MSG91 sent for ${purpose}: ${mobile} (request ${sent.request_id})`);
+    return true;
+  }
   if (!config.SMS.enabled) {
     logger.info(`OTP issued (static mode) for ${purpose}: ${mobile}`);
     return true;
