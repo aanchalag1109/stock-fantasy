@@ -53,7 +53,6 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
     document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-bs-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
     <style>
         :root, [data-theme="light"] {
             --primary-blue: #2563EB;
@@ -66,7 +65,7 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
             --dark-text: #0F172A;
             --gray-text: #64748B;
             --light-blue-bg: #EEF3FC;
-            --nav-bg: rgba(255,255,255,.8);
+            --nav-bg: rgba(255,255,255,.7);
             --shadow: 0 10px 30px rgba(15,23,42,.06);
             --glow: radial-gradient(60% 60% at 50% 0%, rgba(37,99,235,.18) 0%, rgba(37,99,235,0) 70%);
         }
@@ -81,7 +80,7 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
             --dark-text: #E8EEFB;
             --gray-text: #94A3B8;
             --light-blue-bg: #0F172A;
-            --nav-bg: rgba(19,28,49,.8);
+            --nav-bg: rgba(11,17,32,.7);
             --shadow: 0 10px 30px rgba(0,0,0,.35);
             --glow: radial-gradient(60% 60% at 50% 0%, rgba(59,130,246,.28) 0%, rgba(59,130,246,0) 70%);
         }
@@ -127,7 +126,16 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
         }
         .btn-ghost:hover { border-color: var(--primary-blue); color: var(--primary-blue); }
         /* Nav */
-        .navbar { padding: 14px 0; background: transparent; box-shadow: none; }
+        .navbar {
+            padding: 12px 0; box-shadow: none;
+            background: var(--nav-bg);
+            -webkit-backdrop-filter: saturate(180%) blur(16px);
+            backdrop-filter: saturate(180%) blur(16px);
+            border-bottom: 1px solid var(--border);
+        }
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .navbar { background: var(--surface); }
+        }
         .navbar .container { position: relative; }
         .nav-pill {
             background: var(--nav-bg);
@@ -147,8 +155,10 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
         }
         .nav-link:hover { background: var(--surface-2); }
         .brand-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--dark-text); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.03em; }
-        .brand-logo img { height: 36px; width: 36px; }
-        .brand-logo span b { color: var(--primary-blue); font-weight: 800; }
+        .brand-logo img { height: 36px; width: auto; }
+        .brand-logo .logo-dark { display: none; }
+        [data-theme="dark"] .brand-logo .logo-light { display: none; }
+        [data-theme="dark"] .brand-logo .logo-dark { display: block; }
         .theme-toggle {
             width: 40px; height: 40px; border-radius: 50%;
             border: 1px solid var(--border); background: var(--surface);
@@ -211,6 +221,42 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
         .lb-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .8rem; }
         .lb-row:last-child { border-bottom: 0; }
         .lb-row .av { width: 28px; height: 28px; border-radius: 50%; background: var(--primary-blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: .65rem; font-weight: 700; }
+        /* App mock (hero): ProbTrade sessions, contests, leaderboard */
+        .app-mock { padding: 14px; }
+        .am-panel { background: var(--surface-2); border: 1px solid var(--border); border-radius: 18px; height: 100%; overflow: hidden; font-size: .8rem; color: var(--dark-text); display: flex; flex-direction: column; }
+        .am-pad { padding: 14px; }
+        .am-head { background: linear-gradient(135deg, #2563EB, #1D4ED8); color: #fff; padding: 14px 16px 26px; }
+        .am-brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .95rem; }
+        .am-brand img { height: 22px; width: auto; display: block; }
+        .am-live { display: inline-flex; align-items: center; gap: 5px; background: #EF4444; color: #fff; font-weight: 700; font-size: .68rem; padding: 3px 8px; border-radius: 6px; }
+        .am-live i { width: 6px; height: 6px; border-radius: 50%; background: #fff; display: block; }
+        .am-title { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+        .am-head small { opacity: .85; font-size: .7rem; font-weight: 600; }
+        .am-pool { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+        .am-body { background: var(--surface); border-radius: 18px 18px 0 0; margin-top: -14px; padding: 14px; position: relative; flex: 1; }
+        .am-session { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; background: var(--surface-2); }
+        .am-session:last-child { margin-bottom: 0; }
+        .am-session.active { border-color: var(--primary-blue); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+        .am-session b { display: block; font-size: .8rem; }
+        .am-session small { color: var(--gray-text); font-size: .68rem; }
+        .am-ic { width: 30px; height: 30px; border-radius: 9px; background: rgba(37,99,235,.12); color: var(--primary-blue); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .am-tag { font-size: .62rem; font-weight: 700; padding: 3px 7px; border-radius: 6px; background: rgba(100,116,139,.15); color: var(--gray-text); }
+        .am-tag.live { background: rgba(22,163,74,.15); color: #16A34A; }
+        .am-contest { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+        .am-contest b { font-weight: 700; }
+        .am-chip { font-size: .62rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(37,99,235,.12); color: var(--primary-blue); }
+        .am-meta { color: var(--gray-text); font-size: .72rem; margin-top: 4px; }
+        .am-meta b { color: var(--dark-text); }
+        .am-contest .progress { height: 5px; }
+        .am-join { background: var(--primary-blue); color: #fff; font-weight: 600; font-size: .7rem; padding: 4px 14px; border-radius: 50px; }
+        .am-lb-h { display: flex; gap: 10px; color: var(--gray-text); font-size: .68rem; padding: 0 10px 6px; }
+        .am-lb { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 7px 10px; margin-bottom: 6px; font-size: .75rem; }
+        .am-lb:last-child { margin-bottom: 0; }
+        .am-lb.top { border-color: var(--primary-blue); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+        .am-lb .av { width: 24px; height: 24px; border-radius: 50%; background: var(--primary-blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: .58rem; font-weight: 700; flex-shrink: 0; }
+        .am-rk { width: 16px; text-align: center; color: var(--gray-text); font-weight: 600; }
+        .am-prize { width: 62px; text-align: right; }
+        .am-you { margin-top: auto; background: rgba(37,99,235,.1); border: 1px dashed var(--primary-blue); border-radius: 12px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: .75rem; }
         /* Sections / cards */
         .section-label { display: inline-block; font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--primary-blue); margin-bottom: 10px; }
         .phone-mockup { max-width: 500px; width: 100%; border-radius: 40px; }
@@ -275,8 +321,7 @@ src="https://www.facebook.com/tr?id=741022945501306&ev=PageView&noscript=1"
     <nav class="navbar navbar-expand-lg fixed-top">
         <div class="container">
             <a class="brand-logo" href="/" aria-label="ProbTrade home">
-                <img src="/img/logo-mark.svg" alt="">
-                <span>Prob<b>Trade</b></span>
+                <img class="logo-light" src="/img/logo-full.png" alt="ProbTrade" width="160" height="36"><img class="logo-dark" src="/img/logo-full-white.png" alt="ProbTrade" width="160" height="36">
             </a>
             <div class="d-flex align-items-center gap-2 d-lg-none ms-auto me-2">
                 <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle dark / light theme"><i class="fas fa-moon"></i><i class="fas fa-sun"></i></button>
