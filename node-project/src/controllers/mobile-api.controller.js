@@ -258,11 +258,18 @@ const setPassword = async (req, res) => {
 
 const checkUser = async (req, res) => {
   try {
+    const emailInput = String(req.body.email || req.query.email || '').trim().toLowerCase();
     const mobile = req.body.mobile || req.query.mobile || req.body.username || req.query.username;
-    if (!mobile || String(mobile).length < 10 || String(mobile).length > 20) {
+    // An email (as `email`, or an `@` value in mobile/username) is looked up by email — it used to fall into the mobile check and return 500.
+    const byEmail = emailInput || (String(mobile || '').includes('@') ? String(mobile).trim().toLowerCase() : '');
+    if (byEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(byEmail) || byEmail.length > 255) {
+        return res.status(422).json({ exists: false, success: false, message: 'Please enter a valid email address.' });
+      }
+    } else if (!mobile || String(mobile).length < 10 || String(mobile).length > 20) {
       return res.status(500).json({ success: false, message: 'Something went wrong' });
     }
-    const user = await findUserByMobile(mobile);
+    const user = byEmail ? await User.findOne({ email: byEmail }) : await findUserByMobile(mobile);
     if (user) {
       await ensureOldId(User, user);
       // NEW IMPLEMENTATION — NODE.JS PROJECT: which login methods this account can use
@@ -339,18 +346,18 @@ const changeEmail = async (req, res) => {
     if (email === String(user.email || '').toLowerCase()) return res.status(422).json({ success: false, message: 'This is already your email.' });
     if (await User.findOne({ email, _id: { $ne: user._id } })) return res.status(409).json({ success: false, message: 'This email is already used by another account.' });
     const accessToken = msg91Service.extractAccessToken(req.body);
+    // Always proves the account's CURRENT mobile (widget token or SMS OTP). The new email is deliberately not
+    // passed, so a token for the new email alone is rejected; the new email is verified afterwards with /verify-email.
     const verification = await msg91Service.verifyOtpOrMsg91({
       mobile: user.mobile,
-      email,
       purpose: 'change_email',
       otp: req.body.otp,
       accessToken,
     });
     if (!verification.ok) return otpService.sendVerifyError(res, verification);
-    const verifiedAt = verification.channel === 'email' ? new Date() : null;
-    await User.updateOne({ _id: user._id }, { $set: { email, email_verified_at: verifiedAt } });
+    await User.updateOne({ _id: user._id }, { $set: { email, email_verified_at: null } });
     user.email = email;
-    user.email_verified_at = verifiedAt;
+    user.email_verified_at = null;
     return res.json({ success: true, message: 'Email updated successfully', user: { ...authUser(user), profile_image: absoluteUrl(user.profile_image) } });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Could not change the email. Please try again.' });
