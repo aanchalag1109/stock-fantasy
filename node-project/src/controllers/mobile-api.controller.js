@@ -2109,8 +2109,56 @@ const { sessionStats, stockHistory } = require('./session-stats.controller');
 const { getLivePrices, getStockLivePrice, getCryptoLivePrice } = require('./liveprice.controller');
 const { lgpayCallback } = require('./payment.controller');
 
+
+/**
+ * NEW IMPLEMENTATION — NODE.JS PROJECT: email verification with an OTP sent by MSG91 Email.
+ * 1) POST /send-email-otp { user_id }   mails a 6-digit code to the account's current email
+ * 2) POST /verify-email  { user_id, otp }   (or { user_id, access_token } from the MSG91 widget for that email)
+ * Sets email_verified_at. Never uses the static OTP.
+ */
+const sendEmailOtp = async (req, res) => {
+  try {
+    const user = await findByPublicId(User, req.body.user_id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!user.email) return res.status(422).json({ success: false, message: 'Add an email to your profile first.' });
+    if (user.email_verified_at) return res.status(409).json({ success: false, message: 'Your email is already verified.' });
+    const result = await otpService.sendEmailOtp(user.email, { name: user.name });
+    if (!result.ok) return res.status(result.status).json({ success: false, message: result.message, retry_after: result.retry_after });
+    return res.json({ success: true, message: 'Verification code sent to your email.', expires_in: result.expires_in, resend_after: result.resend_after });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Could not send the verification email. Please try again.' });
+  }
+};
+
+const verifyEmail = async (req, res) => {
+  try {
+    const user = await findByPublicId(User, req.body.user_id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!user.email) return res.status(422).json({ success: false, message: 'Add an email to your profile first.' });
+    if (user.email_verified_at) return res.status(409).json({ success: false, message: 'Your email is already verified.' });
+    const accessToken = msg91Service.extractAccessToken(req.body);
+    let verification;
+    if (accessToken) {
+      verification = await msg91Service.verifyAccessToken(accessToken, { mobile: user.mobile, email: user.email });
+      // A token that proves the mobile only must not verify the email.
+      if (verification.ok && verification.channel !== 'email') {
+        verification = { ok: false, status: 400, message: 'Verify with an OTP sent to your email.' };
+      }
+    } else {
+      verification = await otpService.verifyOtp(otpService.normalizeEmail(user.email), otpService.EMAIL_PURPOSE, req.body.otp);
+    }
+    if (!verification.ok) return otpService.sendVerifyError(res, verification);
+    const verifiedAt = new Date();
+    await User.updateOne({ _id: user._id }, { $set: { email_verified_at: verifiedAt } });
+    user.email_verified_at = verifiedAt;
+    return res.json({ success: true, message: 'Email verified successfully', user: { ...authUser(user), profile_image: absoluteUrl(user.profile_image) } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Could not verify the email. Please try again.' });
+  }
+};
+
 module.exports = {
-  login, register, passwordLogin, setPassword, checkUser, checkUsername, getPublicProfile, getWinners, getSettings, getUserProfile, updateProfile, changeEmail, changeMobile,
+  login, register, passwordLogin, setPassword, checkUser, checkUsername, getPublicProfile, getWinners, getSettings, getUserProfile, updateProfile, changeEmail, changeMobile, sendEmailOtp, verifyEmail,
   getPaymentDetails, updatePaymentDetails, banners, upcomingSessions, getSession,
   getUserSessions, getActiveSession, getSessionAssets, getSessionAssetsGrouped, getUserJoinedSessions,
   contestsBySession, myContestsBySession, getContest, getUserContests, bulkJoinContest,

@@ -141,6 +141,40 @@ async function sendOtpSms(mobile, otp, expiryMinutes = 5) {
 }
 
 /**
+ * Sends the email-verification OTP through the MSG91 Email API (template variable carries the code).
+ * Resolves to { ok: true, request_id } or { ok: false, code, message }. Never throws.
+ */
+async function sendOtpEmail(email, otp, { name = '', expiryMinutes = 5 } = {}) {
+  const cfg = config.MSG91;
+  if (!cfg.authKey || !cfg.emailDomain || !cfg.emailFrom || !cfg.emailTemplateId) {
+    return { ok: false, code: null, message: 'MSG91 email is not configured (auth key, domain, from address or template id missing)' };
+  }
+  try {
+    const res = await httpPost(
+      cfg.emailUrl,
+      {
+        recipients: [{
+          to: [{ name: name || email, email }],
+          variables: { [cfg.emailOtpVariable]: otp, name: name || '', minutes: String(expiryMinutes) },
+        }],
+        from: { name: cfg.emailFromName, email: cfg.emailFrom },
+        domain: cfg.emailDomain,
+        template_id: cfg.emailTemplateId,
+      },
+      { headers: { authkey: cfg.authKey, accept: 'application/json', 'content-type': 'application/json' }, timeout: cfg.timeoutMs },
+    );
+    const data = res && res.data;
+    if (data && (data.status === 'success' || data.hasError === false)) {
+      return { ok: true, request_id: (data.data && data.data.unique_id) || null };
+    }
+    return { ok: false, code: null, message: (data && (data.message || JSON.stringify(data.errors))) || 'Unknown MSG91 email response' };
+  } catch (err) {
+    const body = err.response && err.response.data;
+    return { ok: false, code: err.response ? err.response.status : null, message: (body && body.message) || err.message };
+  }
+}
+
+/**
  * Unified verification helper: verifies via MSG91 widget `accessToken` when provided,
  * otherwise falls back to the standard 6-digit `otp` check.
  */
@@ -158,6 +192,7 @@ module.exports = {
   verifyAccessToken,
   verifyOtpOrMsg91,
   sendOtpSms,
+  sendOtpEmail,
   mobilesMatch,
   setHttpPost,
 };

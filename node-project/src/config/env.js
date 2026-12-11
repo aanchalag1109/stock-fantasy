@@ -106,6 +106,14 @@ module.exports = {
     // Set MSG91_SEND_ENABLED=true and MSG91_OTP_TEMPLATE_ID (the DLT-approved OTP template made in the MSG91 panel).
     sendEnabled: process.env.MSG91_SEND_ENABLED === 'true',
     otpTemplateId: (process.env.MSG91_OTP_TEMPLATE_ID || '').trim(),
+    // Email OTP for email verification (MSG91 Email API: verified sending domain + a template with an OTP variable).
+    emailEnabled: process.env.MSG91_EMAIL_SEND_ENABLED === 'true',
+    emailUrl: (process.env.MSG91_EMAIL_SEND_URL || 'https://control.msg91.com/api/v5/email/send').trim(),
+    emailDomain: (process.env.MSG91_EMAIL_DOMAIN || '').trim(),
+    emailFrom: (process.env.MSG91_EMAIL_FROM || '').trim(),
+    emailFromName: (process.env.MSG91_EMAIL_FROM_NAME || 'ProbTrade').trim(),
+    emailTemplateId: (process.env.MSG91_EMAIL_TEMPLATE_ID || '').trim(),
+    emailOtpVariable: (process.env.MSG91_EMAIL_OTP_VARIABLE || 'otp').trim(),
     sendUrl: (process.env.MSG91_SEND_OTP_URL || 'https://control.msg91.com/api/v5/otp').trim(),
   },
 };
