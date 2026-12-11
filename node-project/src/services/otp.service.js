@@ -85,12 +85,9 @@ async function deliverOtp(mobile, otp, purpose) {
  * Issues an OTP. Resolves to { ok: true, expires_in, resend_after } or
  * { ok: false, status, message, retry_after }.
  */
-async function sendOtp(mobile, purpose) {
-  if (config.OTP_LOCAL_DISABLED) {
-    return { ok: false, status: 410, message: 'OTP is sent by the MSG91 verification widget. Please use it.' };
-  }
+async function issueOtp(identifier, purpose, { generate, deliver }) {
   const now = Date.now();
-  const recent = await OtpVerification.findOne({ mobile, purpose, consumed_at: null }).sort({ created_at: -1 }).lean();
+  const recent = await OtpVerification.findOne({ mobile: identifier, purpose, consumed_at: null }).sort({ created_at: -1 }).lean();
   if (recent) {
     const elapsed = Math.floor((now - new Date(recent.created_at).getTime()) / 1000);
     if (elapsed < RESEND_COOLDOWN_SECONDS) {
@@ -99,16 +96,16 @@ async function sendOtp(mobile, purpose) {
     }
   }
 
-  const otp = generateOtp();
-  // Only the latest OTP for a mobile + purpose stays valid.
-  await OtpVerification.deleteMany({ mobile, purpose, consumed_at: null });
+  const otp = generate();
+  // Only the latest OTP for an identifier + purpose stays valid.
+  await OtpVerification.deleteMany({ mobile: identifier, purpose, consumed_at: null });
   const record = await OtpVerification.create({
-    mobile,
+    mobile: identifier,
     purpose,
-    otp_hash: hashOtp(mobile, purpose, otp),
+    otp_hash: hashOtp(identifier, purpose, otp),
     expires_at: new Date(now + OTP_EXPIRY_SECONDS * 1000),
   });
-  if (!(await deliverOtp(mobile, otp, purpose))) {
+  if (!(await deliver(otp))) {
     // Drop the undelivered OTP so the resend cooldown does not block a retry.
     await OtpVerification.deleteOne({ _id: record._id });
     return { ok: false, status: 502, message: 'Could not send OTP right now. Please try again.' };
@@ -117,12 +114,46 @@ async function sendOtp(mobile, purpose) {
   return { ok: true, expires_in: OTP_EXPIRY_SECONDS, resend_after: RESEND_COOLDOWN_SECONDS };
 }
 
+async function sendOtp(mobile, purpose) {
+  if (config.OTP_LOCAL_DISABLED) {
+    return { ok: false, status: 410, message: 'OTP is sent by the MSG91 verification widget. Please use it.' };
+  }
+  return issueOtp(mobile, purpose, { generate: generateOtp, deliver: (otp) => deliverOtp(mobile, otp, purpose) });
+}
+
+const EMAIL_PURPOSE = 'verify_email';
+const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
+const generateRandomOtp = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+
+/**
+ * Email-verification OTP through MSG91 Email. Never the static code: without MSG91 email configured this
+ * answers 503, so an email can never be marked verified with a guessable code.
+ */
+async function sendEmailOtp(email, { name = '' } = {}) {
+  if (!config.MSG91.emailEnabled) {
+    return { ok: false, status: 503, message: 'Email verification is not available right now.' };
+  }
+  const address = normalizeEmail(email);
+  return issueOtp(address, EMAIL_PURPOSE, {
+    generate: generateRandomOtp,
+    deliver: async (otp) => {
+      const sent = await require('./msg91.service').sendOtpEmail(address, otp, { name, expiryMinutes: OTP_EXPIRY_SECONDS / 60 });
+      if (!sent.ok) {
+        logger.error(`OTP MSG91 email failed (code ${sent.code}): ${sent.message}`);
+        return false;
+      }
+      logger.info(`OTP MSG91 email sent for ${EMAIL_PURPOSE} (request ${sent.request_id})`);
+      return true;
+    },
+  });
+}
+
 /**
  * Verifies and consumes the latest OTP. Resolves to { ok: true } or
  * { ok: false, status, message, attempts_remaining? }.
  */
 async function verifyOtp(mobile, purpose, otp) {
-  if (config.OTP_LOCAL_DISABLED) {
+  if (config.OTP_LOCAL_DISABLED && purpose !== EMAIL_PURPOSE) {
     return { ok: false, status: 400, message: 'Verify with the MSG91 widget (access_token).' };
   }
   const code = String(otp || '').trim();
@@ -171,5 +202,5 @@ function sendVerifyError(res, result) {
 
 module.exports = {
   PURPOSES, OTP_EXPIRY_SECONDS, RESEND_COOLDOWN_SECONDS, MAX_VERIFY_ATTEMPTS,
-  normalizePurpose, sendOtp, verifyOtp, sendVerifyError,
+  normalizePurpose, sendOtp, verifyOtp, sendVerifyError, sendEmailOtp, EMAIL_PURPOSE, normalizeEmail,
 };
