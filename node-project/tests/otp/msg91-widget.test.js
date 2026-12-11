@@ -162,12 +162,29 @@ describe('MSG91 OTP Widget (Indian SMS, International SMS, Gmail OTP)', () => {
     assert.equal(resetRes.status, 200, resetRes.text);
     assert.ok(await bcrypt.compare('newpass123', db.users[0].password));
 
+    // change-email always needs proof of the CURRENT mobile: a token for the new email alone is rejected.
     msg91Service.setHttpPost(async () => ({ data: { type: 'success', message: 'newasha@gmail.com' } }));
-    const changeEmailRes = await api('/change-email', {
+    const emailOnly = await api('/change-email', {
       user_id: String(db.users[0]._id), new_email: 'newasha@gmail.com', access_token: 'tok-5',
+    });
+    assert.equal(emailOnly.status, 400, emailOnly.text);
+    assert.equal(db.users[0].email, 'asha@gmail.com');
+
+    msg91Service.setHttpPost(async () => ({ data: { type: 'success', message: '919876543210' } }));
+    const changeEmailRes = await api('/change-email', {
+      user_id: String(db.users[0]._id), new_email: 'newasha@gmail.com', access_token: 'tok-6',
     });
     assert.equal(changeEmailRes.status, 200, changeEmailRes.text);
     assert.equal(db.users[0].email, 'newasha@gmail.com');
-    assert.ok(db.users[0].email_verified_at instanceof Date);
+    assert.ok(!db.users[0].email_verified_at, 'the new email still has to be verified');
+
+    // check-user finds an account by email (used to return 500)
+    const byEmail = await request(app).get('/api/v1/check-user?email=newasha@gmail.com');
+    assert.equal(byEmail.status, 200, byEmail.text);
+    assert.equal(byEmail.body.exists, true);
+    const missing = await request(app).get('/api/v1/check-user?email=nobody@gmail.com');
+    assert.equal(missing.status, 404);
+    const bad = await request(app).get('/api/v1/check-user?email=a@b');
+    assert.equal(bad.status, 422);
   });
 });
