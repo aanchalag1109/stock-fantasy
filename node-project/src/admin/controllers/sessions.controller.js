@@ -9,7 +9,9 @@ const { render } = require('../helpers/render');
 const sessionService = require('../../services/session-management.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — list filters + refund-safe delete
 const { parseListFilters, withStatus } = require('../helpers/list-filters');
-const { refundBeforeDelete } = require('../../services/contest-cancellation.service');
+const { refundBeforeDelete, isOpen } = require('../../services/contest-cancellation.service');
+const SavedBasket = require('../../models/saved-basket.model');
+const ContestEntry = require('../../models/contest-entry.model');
 const { keysOf, ensureOldId } = require('../../helpers/mobile-compat');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: market types + session-level category ↔ asset assignment
 const markets = require('../../services/markets');
@@ -536,7 +538,26 @@ async function deleteSessionSafely(session, actor) {
   }
   if (contests.length) await Contest.updateMany({ _id: { $in: contests.map((c) => c._id) } }, { $set: { league_session_id: null } });
   await LeagueSession.deleteOne({ _id: session._id });
-  return { ok: true, refunded };
+  const baskets = await deleteSessionBaskets(session, contests);
+  return { ok: true, refunded, baskets };
+}
+
+// NEW IMPLEMENTATION — NODE.JS PROJECT: the session's baskets go with it, so they can never show up in
+// another session's My Baskets. Baskets entered in a contest that was kept (completed, results may be
+// paid) stay, so those players' contest history still shows them; cancelled contests' entries were
+// refunded above.
+async function deleteSessionBaskets(session, contests) {
+  const kept = contests.filter((c) => c.status !== 'cancelled' && !isOpen(c));
+  // contests were read before refundBeforeDelete cancelled the open ones, so isOpen() still names them
+  const keptKeys = kept.flatMap((c) => keysOf(c));
+  const inUse = keptKeys.length
+    ? await ContestEntry.distinct('basket_id', { contest_id: { $in: keptKeys } })
+    : [];
+  const inUseText = new Set(inUse.map(String));
+  const baskets = await SavedBasket.find({ session_id: { $in: keysOf(session) } }).select('_id old_id').lean();
+  const doomed = baskets.filter((b) => !keysOf(b).some((k) => inUseText.has(String(k)))).map((b) => b._id);
+  if (doomed.length) await SavedBasket.deleteMany({ _id: { $in: doomed } });
+  return doomed.length;
 }
 
 module.exports = { index, create, getTemplate, store, show, edit, update, destroy, bulkDelete, updateStatus, refetchPrices, cancel };
