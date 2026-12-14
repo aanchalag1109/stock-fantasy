@@ -60,6 +60,8 @@ const contestSchema = new mongoose.Schema({
   total_winners: { type: Number, default: 0 },
   is_pinned: { type: Boolean, default: false },
   pin_order: { type: Number, default: 0 },
+  // Manual display order in the app (lower first). null = use the default order (see helpers/contest-order.js).
+  order: { type: Number, default: null },
   is_fixed_prize: { type: Boolean, default: false },
   bot_count: { type: Number, default: 0 },
   bot_join_minutes_before: { type: Number, default: 30 },

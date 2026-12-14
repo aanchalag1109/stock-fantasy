@@ -118,6 +118,8 @@
                         </div>
                         <label class="form-label small">Pin Order</label>
                         <input type="number" name="pin_order" class="form-control form-control-sm" value="<%= contest.pin_order == null ? 0 : contest.pin_order %>" min="0">
+                        <label class="form-label small mt-3">Order (lower = shown first, blank = default)</label>
+                        <input type="number" name="order" class="form-control form-control-sm" value="<%= contest.order == null ? '' : contest.order %>" placeholder="Default">
                     </div>
                 </div>
 

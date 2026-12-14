@@ -345,6 +345,7 @@ function contestPayload(body, fields, pools, session = null) {
     is_fixed_prize: pools.isFixed,
     is_pinned: isPinned(body.is_pinned),
     pin_order: phpInt(body.pin_order, 0),
+    order: body.order === undefined || String(body.order).trim() === '' || !Number.isFinite(Number(body.order)) ? null : Math.trunc(Number(body.order)),
     bot_count: phpInt(body.bot_count, 0),
     bot_join_minutes_before: phpInt(body.bot_join_minutes_before, 30),
     bot_join_at: botJoinAt,
@@ -442,7 +443,7 @@ const index = async (req, res) => {
     const sortChosen = req.query.sort === 'latest' || req.query.sort === 'oldest';
     const order = sortChosen
       ? { no_session: 1, session_start: dir, created_at: dir, _id: dir }
-      : { is_pinned: -1, pin_order: 1, no_session: 1, session_start: dir, created_at: dir, _id: dir };
+      : { is_pinned: -1, pin_order: 1, order_unset: 1, order: 1, no_session: 1, session_start: dir, created_at: dir, _id: dir };
     const [total, rows, ...tabCounts] = await Promise.all([
       Contest.countDocuments(filter),
       Contest.aggregate([
@@ -469,11 +470,12 @@ const index = async (req, res) => {
           },
         },
         { $addFields: { session_start: { $arrayElemAt: ['$session_sort.start_time', 0] } } },
+        { $addFields: { order_unset: { $cond: [{ $isNumber: '$order' }, 0, 1] } } },
         { $addFields: { no_session: { $cond: [{ $ifNull: ['$session_start', false] }, 0, 1] } } },
         { $sort: order },
         { $skip: (page - 1) * PAGE_SIZE },
         { $limit: PAGE_SIZE },
-        { $project: { session_sort: 0, session_start: 0, no_session: 0 } },
+        { $project: { session_sort: 0, session_start: 0, no_session: 0, order_unset: 0 } },
       ]),
       Contest.aggregate([
         { $match: filter },

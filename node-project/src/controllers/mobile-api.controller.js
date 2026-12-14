@@ -18,6 +18,7 @@ const {
   findByPublicId, ensureOldId, priceMaps, scoreAssets, selectedMultipliers,
   buildDynamicPrizeDistribution, asPrizeArray, round2, wholeCoins, transactionLabels,
 } = require('../helpers/mobile-compat');
+const { sortContests } = require('../helpers/contest-order');
 // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
 const otpService = require('../services/otp.service');
 const msg91Service = require('../services/msg91.service');
@@ -872,6 +873,7 @@ function contestPublic(contest, session, joinedCount) {
     is_live_prize: prize.is_live_prize, // NEW IMPLEMENTATION — NODE.JS PROJECT: true = from actual joins
     is_pinned: !!contest.is_pinned,
     pin_order: contest.pin_order || 0,
+    order: contest.order === undefined ? null : contest.order,
     // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): once live, the table for the actual joins
     // (the same one the detail screen shows and the payout pays), not the full-house one saved at creation.
     prize_distribution: prize.is_live_prize
@@ -912,11 +914,7 @@ const contestsBySession = async (req, res) => {
       league_session_id: { $in: keysOf(plain) },
       status: { $nin: ['cancelled'] },
     }).lean();
-    contests.sort((a, b) => {
-      if (!!b.is_pinned - !!a.is_pinned) return (!!b.is_pinned) - (!!a.is_pinned);
-      if ((a.pin_order || 0) !== (b.pin_order || 0)) return (a.pin_order || 0) - (b.pin_order || 0);
-      return num(b.prize_pool) - num(a.prize_pool);
-    });
+    sortContests(contests);
     const counts = await joinedCounts(contests);
     return res.json({
       contests: contests.map((contest) => contestPublic(contest, plain, countFor(contest, counts))),
@@ -941,7 +939,7 @@ const myContestsBySession = async (req, res) => {
     if (!session) return res.status(404).json({ error: 'Session not found' });
     const plain = session.toObject();
     const contests = await Contest.find({ league_session_id: { $in: keysOf(plain) } }).lean();
-    contests.sort((a, b) => num(b.prize_pool) - num(a.prize_pool));
+    sortContests(contests, { pinned: false });
     const counts = await joinedCounts(contests);
     return res.json({
       contests: contests.map((contest) => {

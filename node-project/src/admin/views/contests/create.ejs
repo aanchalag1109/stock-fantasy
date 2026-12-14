@@ -128,6 +128,8 @@
                         </div>
                         <label class="form-label small">Pin Order (lower = higher)</label>
                         <input type="number" name="pin_order" class="form-control form-control-sm" value="0" min="0">
+                        <label class="form-label small mt-3">Order (lower = shown first, blank = default)</label>
+                        <input type="number" name="order" class="form-control form-control-sm" value="<%= values.order == null ? '' : values.order %>" placeholder="Default">
                     </div>
                 </div>
 

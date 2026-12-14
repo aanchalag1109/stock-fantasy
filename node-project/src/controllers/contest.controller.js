@@ -12,6 +12,7 @@ const logger = require('../config/logger');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Fantasy contest formats + safe joining
 const formats = require('../services/contest-formats');
 const contestJoin = require('../services/contest-join.service');
+const { sortContests } = require('../helpers/contest-order');
 const { keysOf, findByPublicId, priceMaps, absoluteUrl } = require('../helpers/mobile-compat');
 const { cardPrize } = require('../services/contest-automation/contest-scoring');
 
@@ -66,7 +67,8 @@ const contestsBySession = async (req, res) => {
     const contests = await Contest.find({
       league_session_id: sessionId,
       status: { $ne: 'cancelled' }
-    }).sort({ is_pinned: -1, pin_order: 1, prize_pool: -1 }).lean();
+    }).lean();
+    sortContests(contests);
 
     const enriched = await Promise.all(contests.map(async (contest) => {
       const joinedCount = await ContestEntry.countDocuments({ contest_id: contest._id });
