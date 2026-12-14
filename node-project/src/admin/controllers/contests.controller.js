@@ -418,7 +418,7 @@ const index = async (req, res) => {
     // NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — working filters.
     //   Live / Upcoming / Completed: the contest's session is in that state (contest not cancelled)
     //   Cancelled: the contest itself was cancelled
-    //   Date: the session's start date (IST); Latest/Oldest: by creation date, pinned stay on top.
+    //   Date: the session's start date (IST); Latest/Oldest: by the session's start time.
     // Tab counts cover every matching contest, not just the current page.
     const filters = parseListFilters(req.query, CONTEST_STATUSES);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -436,14 +436,45 @@ const index = async (req, res) => {
       return dateClause;
     };
     const filter = await filterFor(filters.status);
+    // Latest/Oldest order by the session's start_time (league_session_id holds the session's
+    // _id or its numeric old_id). Pinned contests stay on top only when no sort was chosen.
     const dir = filters.sort === 'oldest' ? 1 : -1;
+    const sortChosen = req.query.sort === 'latest' || req.query.sort === 'oldest';
+    const order = sortChosen
+      ? { no_session: 1, session_start: dir, created_at: dir, _id: dir }
+      : { is_pinned: -1, pin_order: 1, no_session: 1, session_start: dir, created_at: dir, _id: dir };
     const [total, rows, ...tabCounts] = await Promise.all([
       Contest.countDocuments(filter),
-      Contest.find(filter)
-        .sort({ is_pinned: -1, pin_order: 1, created_at: dir, _id: dir })
-        .skip((page - 1) * PAGE_SIZE)
-        .limit(PAGE_SIZE)
-        .lean(),
+      Contest.aggregate([
+        { $match: filter },
+        {
+          $lookup: {
+            from: LeagueSession.collection.name,
+            let: { sid: { $toString: '$league_session_id' } },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $and: [
+                      { $ne: ['$$sid', null] },
+                      { $or: [{ $eq: [{ $toString: '$_id' }, '$$sid'] }, { $eq: [{ $toString: '$old_id' }, '$$sid'] }] },
+                    ],
+                  },
+                },
+              },
+              { $project: { start_time: 1 } },
+              { $limit: 1 },
+            ],
+            as: 'session_sort',
+          },
+        },
+        { $addFields: { session_start: { $arrayElemAt: ['$session_sort.start_time', 0] } } },
+        { $addFields: { no_session: { $cond: [{ $ifNull: ['$session_start', false] }, 0, 1] } } },
+        { $sort: order },
+        { $skip: (page - 1) * PAGE_SIZE },
+        { $limit: PAGE_SIZE },
+        { $project: { session_sort: 0, session_start: 0, no_session: 0 } },
+      ]),
       Contest.aggregate([
         { $match: filter },
         { $group: { _id: null, pool: { $sum: { $convert: { input: '$prize_pool', to: 'double', onError: 0, onNull: 0 } } } } },
