@@ -1125,7 +1125,9 @@ const getUserContests = async (req, res) => {
     const filter = { user_id: { $in: keysOf(user) } };
     if (req.query.session_id) {
       const session = await findByPublicId(LeagueSession, req.query.session_id);
-      if (session) filter.session_id = { $in: keysOf(session.toObject()) };
+      // NEW IMPLEMENTATION — NODE.JS PROJECT: an unknown (e.g. deleted) session has nothing; this used
+      // to drop the filter and return the user's rows from every session.
+      filter.session_id = session ? { $in: keysOf(session.toObject()) } : { $in: [] };
     }
     const entries = await ContestEntry.find(filter).sort({ created_at: -1 }).lean();
     const contests = await Contest.find({ $or: [{ _id: { $in: entries.map((e) => e.contest_id).filter((id) => String(id).length === 24) } }, { old_id: { $in: entries.map((e) => Number(e.contest_id)).filter((n) => !Number.isNaN(n)) } }] }).lean();
@@ -1324,7 +1326,9 @@ const savedBaskets = async (req, res) => {
     const filter = { user_id: { $in: keysOf(user) }, is_standalone: true };
     if (req.query.session_id) {
       const session = await findByPublicId(LeagueSession, req.query.session_id);
-      if (session) filter.session_id = { $in: keysOf(session.toObject()) };
+      // NEW IMPLEMENTATION — NODE.JS PROJECT: an unknown (e.g. deleted) session has nothing; this used
+      // to drop the filter and return the user's rows from every session.
+      filter.session_id = session ? { $in: keysOf(session.toObject()) } : { $in: [] };
     }
     let baskets = await SavedBasket.find(filter).sort({ created_at: -1 }).lean();
     // NEW IMPLEMENTATION — NODE.JS PROJECT: with contest_id, also tell the app how many baskets it may select

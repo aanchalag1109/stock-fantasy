@@ -75,10 +75,45 @@ async function findByPublicId(Model, id) {
   return null;
 }
 
+// NEW IMPLEMENTATION — NODE.JS PROJECT: ids that other collections may still hold after a document is
+// deleted. Read once, when a collection's counter is first created, so ids used by documents
+// deleted before the counter existed are not handed out again either.
+const ID_REFERENCES = {
+  LeagueSession: [['saved-basket', 'session_id'], ['contest-entry', 'session_id'], ['contest', 'league_session_id']],
+  Contest: [['contest-entry', 'contest_id'], ['saved-basket', 'contest_id'], ['transaction', 'contest_id']],
+  SavedBasket: [['contest-entry', 'basket_id'], ['transaction', 'basket_id']],
+};
+
+async function maxNumericValue(Model, field) {
+  const rows = await Model.aggregate([
+    { $match: { $or: [{ [field]: { $type: 'number' } }, { [field]: { $regex: /^\d{1,15}$/ } }] } },
+    { $group: { _id: null, max: { $max: { $convert: { input: `$${field}`, to: 'long', onError: 0, onNull: 0 } } } } },
+  ]);
+  return rows.length ? Number(rows[0].max) || 0 : 0;
+}
+
+async function nextOldId(Model) {
+  const Counter = require('../models/counter.model');
+  const name = Model.collection.collectionName;
+  const own = await Model.findOne({ old_id: { $type: 'number' } }).sort({ old_id: -1 }).select('old_id').lean();
+  let floor = (own && own.old_id) || 0;
+  if (!(await Counter.exists({ _id: name }))) {
+    for (const [refModel, field] of ID_REFERENCES[Model.modelName] || []) {
+      floor = Math.max(floor, await maxNumericValue(require(`../models/${refModel}.model`), field));
+    }
+  }
+  // Never below the largest id in use (ids may also be written elsewhere, e.g. imports), then +1.
+  const upsertRetry = async (fn) => {
+    try { return await fn(); } catch (err) { if (err && err.code === 11000) return fn(); throw err; } // two first-ever upserts racing
+  };
+  await upsertRetry(() => Counter.updateOne({ _id: name }, { $max: { seq: floor } }, { upsert: true }));
+  const counter = await upsertRetry(() => Counter.findOneAndUpdate({ _id: name }, { $inc: { seq: 1 } }, { new: true, upsert: true }).lean());
+  return counter.seq;
+}
+
 async function ensureOldId(Model, doc) {
   if (!doc || doc.old_id != null) return doc;
-  const latest = await Model.findOne({ old_id: { $type: 'number' } }).sort({ old_id: -1 }).select('old_id').lean();
-  const oldId = ((latest && latest.old_id) || 0) + 1;
+  const oldId = await nextOldId(Model);
   await Model.updateOne({ _id: doc._id }, { $set: { old_id: oldId } });
   doc.old_id = oldId;
   return doc;
