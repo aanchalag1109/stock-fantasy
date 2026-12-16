@@ -48,7 +48,8 @@ const update = async (req, res, next) => {
     if (Object.keys(errors).length) {
       res.status(422);
       const fees = req.body.platform_fee && typeof req.body.platform_fee === 'object' ? req.body.platform_fee : {};
-      return view(res, { auto_declare_results: values.auto_declare_results, platform_fee: { ...values.platform_fee, ...fees } }, errors);
+      const orders = req.body.category_order && typeof req.body.category_order === 'object' ? req.body.category_order : {};
+      return view(res, { auto_declare_results: values.auto_declare_results, platform_fee: { ...values.platform_fee, ...fees }, category_order: { ...values.category_order, ...orders } }, errors);
     }
     await settingsService.saveSettings(values);
     logger.info(`[contest-settings] ${req.adminAccess ? req.adminAccess.email : 'admin'} updated contest settings`, values);

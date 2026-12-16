@@ -19,6 +19,7 @@ const {
   buildDynamicPrizeDistribution, asPrizeArray, round2, wholeCoins, transactionLabels,
 } = require('../helpers/mobile-compat');
 const { sortContests } = require('../helpers/contest-order');
+const contestSettings = require('../services/contest-settings.service');
 // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
 const otpService = require('../services/otp.service');
 const msg91Service = require('../services/msg91.service');
@@ -914,7 +915,7 @@ const contestsBySession = async (req, res) => {
       league_session_id: { $in: keysOf(plain) },
       status: { $nin: ['cancelled'] },
     }).lean();
-    sortContests(contests);
+    sortContests(contests, { categoryOrder: (await contestSettings.getSettings()).category_order });
     const counts = await joinedCounts(contests);
     return res.json({
       contests: contests.map((contest) => contestPublic(contest, plain, countFor(contest, counts))),
@@ -939,7 +940,7 @@ const myContestsBySession = async (req, res) => {
     if (!session) return res.status(404).json({ error: 'Session not found' });
     const plain = session.toObject();
     const contests = await Contest.find({ league_session_id: { $in: keysOf(plain) } }).lean();
-    sortContests(contests, { pinned: false });
+    sortContests(contests, { pinned: false, categoryOrder: (await contestSettings.getSettings()).category_order });
     const counts = await joinedCounts(contests);
     return res.json({
       contests: contests.map((contest) => {

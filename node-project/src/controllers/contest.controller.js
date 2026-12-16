@@ -68,7 +68,7 @@ const contestsBySession = async (req, res) => {
       league_session_id: sessionId,
       status: { $ne: 'cancelled' }
     }).lean();
-    sortContests(contests);
+    sortContests(contests, { categoryOrder: (await require('../services/contest-settings.service').getSettings()).category_order });
 
     const enriched = await Promise.all(contests.map(async (contest) => {
       const joinedCount = await ContestEntry.countDocuments({ contest_id: contest._id });

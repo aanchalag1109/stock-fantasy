@@ -61,6 +61,32 @@
                 Pre-filled when an admin picks the type on <a href="/contests/create">Create Contest</a>; each contest can still use its own fee. Changing a default does not change existing contests.
             </div>
         </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-dark text-white"><h2 class="h6 mb-0 text-white"><i class="bi bi-sort-numeric-down me-2"></i>Category order in the app</h2></div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light"><tr><th>Contest type</th><th style="width:200px">Order (lower = shown first)</th></tr></thead>
+                        <tbody>
+                            <% types.forEach(function (t) { const key = 'category_order.' + t[0]; const ov = values.category_order ? values.category_order[t[0]] : null; %>
+                            <tr>
+                                <td class="fw-semibold"><label for="cat_order_<%= t[0] %>" class="mb-0"><%= t[1] %></label></td>
+                                <td>
+                                    <input type="number" class="form-control form-control-sm <%= errors[key] ? 'is-invalid' : '' %>" id="cat_order_<%= t[0] %>" name="category_order[<%= t[0] %>]"
+                                           value="<%= ov == null ? '' : ov %>" min="0" max="9999" step="1" placeholder="Default">
+                                    <div class="invalid-feedback"><%= errors[key] %></div>
+                                </td>
+                            </tr>
+                            <% }) %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer bg-white small text-muted">
+                Sets the order of the contest-type groups (Mega, Equal, ...) in a session's contest list. Types left blank come after the numbered ones in the default order. Inside a type, contests follow each contest's own <em>Order</em> field, then prize pool.
+            </div>
+        </div>
         </fieldset>
 
         <% if (canEdit) { %>
