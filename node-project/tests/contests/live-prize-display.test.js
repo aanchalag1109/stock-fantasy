@@ -275,7 +275,8 @@ describe('leaderboard profile photos', () => {
     ]);
     const body = await fetchContest();
     const byName = Object.fromEntries(body.participants.map((p) => [p.user_name, p.profile_image]));
-    assert.deepEqual(byName, { Asha: 'http://206.189.133.192:8000/uploads/profiles/p1.jpg', Ravi: 'http://206.189.133.192:8000/default-avatars/user.png' });
+    assert.equal(byName.Asha, 'http://206.189.133.192:8000/uploads/profiles/p1.jpg');
+    assert.match(byName.Ravi, /^http:\/\/206\.189\.133\.192:8000\/default-avatars\/avatar-[1-5]\.png$/);
     User.find = () => list([]);
   });
 });

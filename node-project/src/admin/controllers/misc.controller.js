@@ -256,21 +256,17 @@ const settings = {
       return res.redirect('/settings#social-links');
     } catch (err) { return next(err); }
   },
-  // NEW IMPLEMENTATION — NODE.JS PROJECT: default avatars for users / bots without a profile photo
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: pool of default avatars (shared by users and bots)
   saveDefaultAvatars: async (req, res, next) => {
     try {
-      const out = {};
-      for (const kind of ['user', 'bot']) {
-        const raw = typeof req.body[`default_avatar_${kind}`] === 'string' ? req.body[`default_avatar_${kind}`].trim() : '';
-        if (raw && !avatarHelper.cleanUrl(raw)) {
-          res.status(422);
-          return renderSettings(req, res, { avatarError: `The ${kind} avatar must be a full http(s) image link, or left blank for the built-in picture.` });
-        }
-        out[kind] = raw ? avatarHelper.cleanUrl(raw) : '';
+      const { urls, invalid } = avatarHelper.parseUrlList(req.body.default_avatar_urls);
+      if (invalid.length) {
+        res.status(422);
+        return renderSettings(req, res, { avatarError: `These lines are not valid http(s) image links: ${invalid.slice(0, 3).join(', ')}` });
       }
-      await Setting.findOneAndUpdate({ key: avatarHelper.SETTINGS_KEY }, { key: avatarHelper.SETTINGS_KEY, value: out }, { upsert: true });
-      logger.info(`[avatars] ${req.adminAccess ? req.adminAccess.email : 'admin'} updated default avatars`);
-      req.flash('success', 'Default avatars saved. The app picks them up within a minute.');
+      await Setting.findOneAndUpdate({ key: avatarHelper.SETTINGS_KEY }, { key: avatarHelper.SETTINGS_KEY, value: { urls } }, { upsert: true });
+      logger.info(`[avatars] ${req.adminAccess ? req.adminAccess.email : 'admin'} set ${urls.length} default avatar link(s)`);
+      req.flash('success', urls.length ? 'Default avatars saved. The app picks them up within a minute.' : 'Back to the built-in 5 avatars.');
       return res.redirect('/settings#default-avatars');
     } catch (err) { return next(err); }
   },
