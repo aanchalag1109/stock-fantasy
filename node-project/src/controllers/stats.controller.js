@@ -6,6 +6,7 @@ const ContestEntry = require('../models/contest-entry.model');
 const Transaction = require('../models/transaction.model');
 const LeagueSession = require('../models/league-session.model');
 const logger = require('../config/logger');
+const { avatarUrl } = require('../helpers/avatar');
 const { absoluteUrl } = require('../helpers/mobile-compat'); // NEW IMPLEMENTATION — NODE.JS PROJECT
 
 /**
@@ -53,7 +54,7 @@ const getLeaderboard = async (req, res) => {
     const entries = await ContestEntry.find({ contest_id })
       .sort({ total_score: -1 })
       .limit(parseInt(limit))
-      .populate({ path: 'user_id', model: 'User', select: 'name username profile_image' })
+      .populate({ path: 'user_id', model: 'User', select: 'name username profile_image is_test_user' })
       .populate({ path: 'basket_id', model: 'SavedBasket', select: 'serial_no' })
       .lean();
 
@@ -62,7 +63,7 @@ const getLeaderboard = async (req, res) => {
       user_id: e.user_id?._id || e.user_id,
       username: e.user_id?.username || null,
       user_name: e.user_id?.username || e.user_id?.name || 'Unknown',
-      profile_image: absoluteUrl(e.user_id?.profile_image), // NEW IMPLEMENTATION — NODE.JS PROJECT: full URL (was a relative path)
+      profile_image: avatarUrl(e.user_id), // NEW IMPLEMENTATION — NODE.JS PROJECT: full URL (was a relative path)
       basket_serial: e.basket_id?.serial_no || null,
       total_score: e.total_score || 0,
       prize_amount: e.prize_amount || 0,

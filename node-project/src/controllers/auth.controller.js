@@ -15,6 +15,7 @@ const usernameService = require('../services/username.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Automated Notifications — FCM device tokens
 const deviceTokens = require('../services/notifications/device-token.service');
 const { findByPublicId, absoluteUrl } = require('../helpers/mobile-compat');
+const { avatarUrl } = require('../helpers/avatar');
 
 // ─── Helper ───────────────────────────────────────────────────────────────
 function generateToken(userId) {
@@ -33,7 +34,7 @@ function buildUserResponse(user, token = null) {
     username: user.username || null,
     email: user.email || '',
     mobile: user.mobile || '',
-    profile_image: absoluteUrl(user.profile_image), // NEW IMPLEMENTATION — NODE.JS PROJECT: full URL (was a relative path)
+    profile_image: avatarUrl(user), // NEW IMPLEMENTATION — NODE.JS PROJECT: full URL (was a relative path)
     wallet_balance: parseFloat(((user.deposit_balance || 0) + (user.winnings_balance || 0)).toFixed(2)),
     deposit_balance: parseFloat((user.deposit_balance || 0).toFixed(2)),
     winnings_balance: parseFloat((user.winnings_balance || 0).toFixed(2)),
@@ -270,7 +271,7 @@ const getUserProfile = async (req, res) => {
       success: true,
       user: {
         ...buildUserResponse(user),
-        profile_image: absoluteUrl(user.profile_image),
+        profile_image: avatarUrl(user),
       },
       unread_notifications: unread,
     });
@@ -346,7 +347,7 @@ const usernameService = require('../services/username.service');
       message: 'Profile updated successfully',
       user: {
         ...buildUserResponse(user),
-        profile_image: absoluteUrl(user.profile_image),
+        profile_image: avatarUrl(user),
       },
     });
   } catch (err) {

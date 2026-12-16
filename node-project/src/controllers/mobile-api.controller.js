@@ -19,6 +19,7 @@ const {
   buildDynamicPrizeDistribution, asPrizeArray, round2, wholeCoins, transactionLabels,
 } = require('../helpers/mobile-compat');
 const { sortContests } = require('../helpers/contest-order');
+const { avatarUrl } = require('../helpers/avatar');
 const contestSettings = require('../services/contest-settings.service');
 // NEW IMPLEMENTATION (node-project only, not converted from PHP): OTP-only Login and Signup.
 const otpService = require('../services/otp.service');
@@ -58,7 +59,7 @@ function authUser(user) {
     mobile: user.mobile,
     wallet_balance: walletOf(user),
     // NEW IMPLEMENTATION — NODE.JS PROJECT: profile photo on login / signup / password login too (full URL or null)
-    profile_image: absoluteUrl(user.profile_image),
+    profile_image: avatarUrl(user),
   };
 }
 
@@ -279,7 +280,7 @@ const checkUser = async (req, res) => {
       return res.json({
         exists: true,
         message: 'User found. Please verify OTP.',
-        user: { id: publicId(user), name: user.name, email: user.email, mobile: user.mobile, profile_image: absoluteUrl(user.profile_image) },
+        user: { id: publicId(user), name: user.name, email: user.email, mobile: user.mobile, profile_image: avatarUrl(user) },
         has_password: withPassword,
         login_methods: withPassword ? ['otp', 'password'] : ['otp'],
       });
@@ -314,7 +315,7 @@ const getUserProfile = async (req, res) => {
       success: true,
       user: {
         ...authUser(user),
-        profile_image: absoluteUrl(user.profile_image),
+        profile_image: avatarUrl(user),
         age: user.age,
         gender: user.gender,
       },
@@ -360,7 +361,7 @@ const changeEmail = async (req, res) => {
     await User.updateOne({ _id: user._id }, { $set: { email, email_verified_at: null } });
     user.email = email;
     user.email_verified_at = null;
-    return res.json({ success: true, message: 'Email updated successfully', user: { ...authUser(user), profile_image: absoluteUrl(user.profile_image) } });
+    return res.json({ success: true, message: 'Email updated successfully', user: { ...authUser(user), profile_image: avatarUrl(user) } });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Could not change the email. Please try again.' });
   }
@@ -394,7 +395,7 @@ const changeMobile = async (req, res) => {
     if (!fresh.ok) return otpService.sendVerifyError(res, { ...fresh, message: `New number: ${fresh.message}` });
     await User.updateOne({ _id: user._id }, { $set: { mobile } });
     user.mobile = mobile;
-    return res.json({ success: true, message: 'Mobile number updated successfully', user: { ...authUser(user), profile_image: absoluteUrl(user.profile_image) } });
+    return res.json({ success: true, message: 'Mobile number updated successfully', user: { ...authUser(user), profile_image: avatarUrl(user) } });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Could not change the mobile number. Please try again.' });
   }
@@ -452,7 +453,7 @@ const updateProfile = async (req, res) => {
       message: 'Profile updated successfully',
       user: {
         ...authUser(user),
-        profile_image: absoluteUrl(user.profile_image),
+        profile_image: avatarUrl(user),
       },
     });
   } catch (err) {
@@ -990,7 +991,7 @@ const getContest = async (req, res) => {
         user_id: person ? publicId(person) : entry.user_id,
         username: person ? (person.username || null) : null,
         user_name: person ? (person.username || person.name) : 'Unknown User',
-        profile_image: person ? absoluteUrl(person.profile_image) : null, // NEW IMPLEMENTATION — NODE.JS PROJECT: leaderboard photo
+        profile_image: person ? avatarUrl(person) : null, // NEW IMPLEMENTATION — NODE.JS PROJECT: leaderboard photo
         basket_id: basket.old_id != null ? basket.old_id : entry.basket_id,
         serial_no: basket.serial_no || null,
         total_score: prices.started ? num(entry.total_score) : 0,
@@ -2003,7 +2004,7 @@ const getWinners = async (req, res) => {
       const txs = await Transaction.find(filter).select('user_id amount').lean();
       if (!txs.length) return res.json({ success: true, winners: [], total: 0 });
       const uQuery = splitIds(txs.map((t) => t.user_id));
-      const users = uQuery ? await User.find(uQuery).select('_id old_id username name profile_image').lean() : [];
+      const users = uQuery ? await User.find(uQuery).select('_id old_id username name profile_image is_test_user').lean() : [];
       const userMap = indexBy(users);
       const totals = new Map();
       txs.forEach((t) => {
@@ -2060,7 +2061,7 @@ const getWinners = async (req, res) => {
       splitIds(parsed.map((p) => p.entryId)),
     ];
     const [users, contests, entries] = await Promise.all([
-      uQuery ? User.find(uQuery).select('_id old_id username name profile_image').lean() : [],
+      uQuery ? User.find(uQuery).select('_id old_id username name profile_image is_test_user').lean() : [],
       cQuery ? Contest.find(cQuery).select('_id old_id name title category multiplier league_session_id').lean() : [],
       eQuery ? ContestEntry.find(eQuery).select('_id old_id rank basket_id session_id').lean() : [],
     ]);
@@ -2161,7 +2162,7 @@ const verifyEmail = async (req, res) => {
     const verifiedAt = new Date();
     await User.updateOne({ _id: user._id }, { $set: { email_verified_at: verifiedAt } });
     user.email_verified_at = verifiedAt;
-    return res.json({ success: true, message: 'Email verified successfully', user: { ...authUser(user), profile_image: absoluteUrl(user.profile_image) } });
+    return res.json({ success: true, message: 'Email verified successfully', user: { ...authUser(user), profile_image: avatarUrl(user) } });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Could not verify the email. Please try again.' });
   }

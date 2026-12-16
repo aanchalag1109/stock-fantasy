@@ -51,6 +51,28 @@
                                 </div>
                             </div>
                         </div>
+                        <%# NEW IMPLEMENTATION — NODE.JS PROJECT: default avatars for users / bots without a profile photo %>
+                        <div class="col-md-12" id="default-avatars">
+                            <div class="card h-100 border-0 bg-light">
+                                <div class="card-body">
+                                    <h5 class="card-title"><i class="bi bi-person-circle me-2"></i>Default Avatars</h5>
+                                    <p class="text-muted small mb-3">Shown in the app instead of a blank when a user or bot has no profile photo. Real users and bots can have different pictures. Paste a full image link (PNG/JPG, square works best), or leave blank to use the built-in picture. The app picks up a change within a minute.</p>
+                                    <% if (typeof avatarError !== 'undefined' && avatarError) { %><div class="alert alert-danger py-2"><%= avatarError %></div><% } %>
+                                    <% const avatarsSaved = (settingsMap.default_avatars && typeof settingsMap.default_avatars === 'object') ? settingsMap.default_avatars : {}; %>
+                                    <form action="/settings/default-avatars" method="POST">
+                                        <div class="row g-2 align-items-center mb-2">
+                                            <div class="col-sm-3"><label class="form-label mb-0 fw-semibold" for="default_avatar_user">User avatar URL</label></div>
+                                            <div class="col-sm-7"><input type="url" maxlength="500" class="form-control form-control-sm" id="default_avatar_user" name="default_avatar_user" value="<%= avatarsSaved.user || '' %>" placeholder="https://… (blank = built-in)"></div>
+                                        </div>
+                                        <div class="row g-2 align-items-center mb-2">
+                                            <div class="col-sm-3"><label class="form-label mb-0 fw-semibold" for="default_avatar_bot">Bot avatar URL</label></div>
+                                            <div class="col-sm-7"><input type="url" maxlength="500" class="form-control form-control-sm" id="default_avatar_bot" name="default_avatar_bot" value="<%= avatarsSaved.bot || '' %>" placeholder="https://… (blank = built-in)"></div>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary mt-2">Save Default Avatars</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
                         <%# NEW IMPLEMENTATION — NODE.JS PROJECT: Social links managed from the admin panel %>
                         <div class="col-md-12" id="social-links">
                             <div class="card h-100 border-0 bg-light">

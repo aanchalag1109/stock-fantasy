@@ -266,7 +266,7 @@ describe('before live: the app shows exactly what the admin form saved', () => {
 
 // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): leaderboard rows carry the player's photo
 describe('leaderboard profile photos', () => {
-  test('each participant has profile_image (full URL, or null)', async () => {
+  test('each participant has profile_image (own photo, or the default avatar)', async () => {
     require('../../src/config/env').APP_URL = 'http://206.189.133.192:8000';
     reset({ joined: 2 });
     User.find = () => list([
@@ -275,7 +275,7 @@ describe('leaderboard profile photos', () => {
     ]);
     const body = await fetchContest();
     const byName = Object.fromEntries(body.participants.map((p) => [p.user_name, p.profile_image]));
-    assert.deepEqual(byName, { Asha: 'http://206.189.133.192:8000/uploads/profiles/p1.jpg', Ravi: null });
+    assert.deepEqual(byName, { Asha: 'http://206.189.133.192:8000/uploads/profiles/p1.jpg', Ravi: 'http://206.189.133.192:8000/default-avatars/user.png' });
     User.find = () => list([]);
   });
 });

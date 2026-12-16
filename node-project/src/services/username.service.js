@@ -10,6 +10,7 @@
 
 const crypto = require('crypto');
 const { publicId, absoluteUrl } = require('../helpers/mobile-compat');
+const { avatarUrl } = require('../helpers/avatar');
 
 const MIN_LENGTH = 3;
 const MAX_LENGTH = 30;
@@ -261,7 +262,7 @@ function buildPublicProfile(user, stats = {}) {
     id: publicId(user),
     username: user.username || null,
     name: user.name || 'User',
-    profile_image: absoluteUrl(user.profile_image),
+    profile_image: avatarUrl(user),
     country_code: user.country_code || countryCodeFromMobile(user.mobile) || (user.is_test_user ? 'IN' : null),
     portfolio_score: user.portfolio_score || 0,
     member_since: memberSince,

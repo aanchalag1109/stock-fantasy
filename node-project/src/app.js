@@ -77,6 +77,9 @@ app.use(morgan('combined', {
 app.use(require('./helpers/private-uploads').blockPrivateUploads);
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 app.use('/storage', express.static(path.join(__dirname, '../public/storage')));
+// NEW IMPLEMENTATION — NODE.JS PROJECT: built-in default avatars (users / bots without a profile photo)
+app.use('/default-avatars', express.static(path.join(__dirname, '../public/default-avatars')));
+require('./helpers/avatar').start();
 
 // ─────────────────────────────────────────────
 // Health check

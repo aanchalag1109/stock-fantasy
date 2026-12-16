@@ -13,6 +13,7 @@ const announcementService = require('../../services/announcement.service');
 const logger = require('../../config/logger');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Social links managed from the admin panel
 const socialLinks = require('../../services/social-links.service');
+const avatarHelper = require('../../helpers/avatar'); // NEW IMPLEMENTATION — NODE.JS PROJECT: default avatars
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -223,7 +224,7 @@ const notifications = {
 const APP_SETTING_KEYS = ['payment_api', 'terms', 'privacy', 'about', 'payment_policy', 'telegram_support_link'];
 
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Social links managed from the admin panel
-async function renderSettings(req, res, { social, socialErrors = {}, support, supportError = null } = {}) {
+async function renderSettings(req, res, { social, socialErrors = {}, support, supportError = null, avatarError = null } = {}) {
   const items = await Setting.find().lean();
   const settingsMap = {};
   items.forEach(s => { settingsMap[s.key] = s.value; });
@@ -235,6 +236,7 @@ async function renderSettings(req, res, { social, socialErrors = {}, support, su
     socialErrors,
     support: support || (await socialLinks.getSupportSettings()),
     supportError,
+    avatarError,
     admin: req.session.admin,
   });
 }
@@ -252,6 +254,24 @@ const settings = {
       logger.info(`[social-links] ${req.adminAccess ? req.adminAccess.email : 'admin'} updated social links`);
       req.flash('success', 'Social links saved.');
       return res.redirect('/settings#social-links');
+    } catch (err) { return next(err); }
+  },
+  // NEW IMPLEMENTATION — NODE.JS PROJECT: default avatars for users / bots without a profile photo
+  saveDefaultAvatars: async (req, res, next) => {
+    try {
+      const out = {};
+      for (const kind of ['user', 'bot']) {
+        const raw = typeof req.body[`default_avatar_${kind}`] === 'string' ? req.body[`default_avatar_${kind}`].trim() : '';
+        if (raw && !avatarHelper.cleanUrl(raw)) {
+          res.status(422);
+          return renderSettings(req, res, { avatarError: `The ${kind} avatar must be a full http(s) image link, or left blank for the built-in picture.` });
+        }
+        out[kind] = raw ? avatarHelper.cleanUrl(raw) : '';
+      }
+      await Setting.findOneAndUpdate({ key: avatarHelper.SETTINGS_KEY }, { key: avatarHelper.SETTINGS_KEY, value: out }, { upsert: true });
+      logger.info(`[avatars] ${req.adminAccess ? req.adminAccess.email : 'admin'} updated default avatars`);
+      req.flash('success', 'Default avatars saved. The app picks them up within a minute.');
+      return res.redirect('/settings#default-avatars');
     } catch (err) { return next(err); }
   },
   saveTelegramSupport: async (req, res, next) => {
