@@ -1046,7 +1046,7 @@ const testing = {
     // Available test users (not yet in this contest)
     const alreadyJoinedUserIds = entries.map(e => String(e.user_id));
     const availableUsers = await User.find({ is_test_user: true })
-      .select('old_id name username country_code mobile').sort({ name: 1 }).lean();
+      .select('old_id name username country_code mobile').sort({ _id: 1 }).lean(); // same base order as contestBotIds, or the seeded shuffle differs
     const joinedSet = new Set(alreadyJoinedUserIds);
     const notJoined = availableUsers.filter(u => !joinedSet.has(String(u._id)) && !joinedSet.has(String(u.old_id)));
     const seed = parseInt(req.query.seed, 10) || (Math.floor(Math.random() * 2147483646) + 1);
@@ -1096,7 +1096,7 @@ const testing = {
     if (contest.old_id != null) keys.push(contest.old_id);
     const entries = await ContestEntry.find({ contest_id: { $in: keys } }).select('user_id').lean();
     const joined = new Set(entries.map(e => String(e.user_id)));
-    const users = await User.find({ is_test_user: true }).select('old_id name username country_code mobile').lean();
+    const users = await User.find({ is_test_user: true }).select('old_id name username country_code mobile').sort({ _id: 1 }).lean();
     const notJoined = users.filter(u => !joined.has(String(u._id)) && !joined.has(String(u.old_id)));
     const count = Math.max(0, parseInt(req.query.count, 10) || 0);
     const ids = seededShuffle(filterBots(notJoined, req.query.q), parseInt(req.query.seed, 10) || 1).slice(0, count).map(u => String(u._id));

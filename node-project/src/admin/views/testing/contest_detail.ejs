@@ -79,8 +79,10 @@
         <!-- Available Test Users -->
         <div class="col-md-6">
             <div class="card shadow-sm">
-                <div class="card-header fw-bold bg-warning text-dark d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-people me-2"></i>Available Bot Users (<%= botMatching === botTotal ? botTotal : botMatching + ' of ' + botTotal %>)</span>
+                <div class="card-header fw-bold bg-warning text-dark d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                    <span><i class="bi bi-people me-2"></i>Available Bot Users (<%= botMatching === botTotal ? botTotal : botMatching + ' of ' + botTotal %>)
+                        <span class="badge bg-primary ms-2"><span id="selectedCount">0</span> selected</span>
+                    </span>
                     <div class="d-flex gap-1 align-items-center">
                         <input type="number" id="selectCount" class="form-control form-control-sm" style="width:70px;" placeholder="Count" min="1" max="<%= botMatching %>">
                         <button class="btn btn-sm btn-primary" onclick="selectByCount()">Select</button>
@@ -102,13 +104,16 @@
                     <button type="submit" class="btn btn-sm btn-outline-primary">Search</button>
                     <a href="?" class="btn btn-sm btn-outline-secondary" title="Reshuffle / reset">Reset</a>
                 </form>
-                <div class="px-2 py-1 small text-muted border-bottom"><span id="selectedCount">0</span> selected (kept across pages)</div>
+                <div class="px-2 py-1 small text-muted border-bottom d-flex justify-content-between align-items-center">
+                    <span><span id="pageSelectedCount">0</span> selected on this page. Selection is kept across pages.</span>
+                    <button type="button" class="btn btn-sm btn-link p-0" id="clearSelBtn" onclick="clearSelection()" disabled>Clear selection</button>
+                </div>
                 <div class="card-body p-0">
                     <div class="table-responsive" style="max-height:600px;overflow-y:auto;">
                         <table class="table table-sm align-middle mb-0">
                             <thead>
                                 <tr>
-                                    <th><input type="checkbox" id="selectAll" onchange="toggleSelectAll()"></th>
+                                    <th><input type="checkbox" id="selectAll" autocomplete="off" onchange="toggleSelectAll()"></th>
                                     <th>ID</th><th>Name</th><th>Username</th><th>Mobile</th>
                                 </tr>
                             </thead>
@@ -118,7 +123,7 @@
                                 <% } %>
                                 <% availableUsers.forEach(user => { %>
                                 <tr>
-                                    <td><input type="checkbox" class="user-checkbox" value="<%= user._id %>" ></td>
+                                    <td><input type="checkbox" class="user-checkbox" value="<%= user._id %>" autocomplete="off"></td>
                                     <td><%= user.old_id || user._id %></td>
                                     <td><%= user.name %></td>
                                     <td><code><%= user.username ? '@' + user.username : '—' %></code></td>
@@ -180,9 +185,16 @@ const SESSION_ID = '<%= contest.session_id %>';
 
 // Selection is kept across pages (sessionStorage), so Next/Previous and search do not lose it.
 const SEL_KEY = 'botSel_' + CONTEST_ID;
-const selected = new Set(JSON.parse(sessionStorage.getItem(SEL_KEY) || '[]'));
+const selected = new Set();
+function loadSel() { selected.clear(); JSON.parse(sessionStorage.getItem(SEL_KEY) || '[]').forEach(id => selected.add(id)); }
+loadSel();
 const BOT_Q = <%- JSON.stringify(botQ).replace(/</g, '\\u003c') %>;
 const BOT_SEED = <%= botSeed %>;
+// Keep the shuffle seed in the address, so the browser's Back button returns to the same list and not a reshuffled one.
+(function () {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('seed') !== String(BOT_SEED)) { url.searchParams.set('seed', BOT_SEED); history.replaceState(history.state, '', url); }
+})();
 function saveSel() { sessionStorage.setItem(SEL_KEY, JSON.stringify([...selected])); }
 function syncBoxes() {
     document.querySelectorAll('.user-checkbox').forEach(cb => { cb.checked = selected.has(cb.value); });
@@ -210,11 +222,21 @@ async function selectByCount() {
 function updateJoinBtn() {
     const n = selected.size;
     document.getElementById('selectedCount').textContent = n;
+    const boxes = document.querySelectorAll('.user-checkbox');
+    const onPage = Array.from(boxes).filter(cb => cb.checked).length;
+    document.getElementById('pageSelectedCount').textContent = onPage;
+    document.getElementById('clearSelBtn').disabled = n === 0;
+    const all = document.getElementById('selectAll');
+    all.checked = boxes.length > 0 && onPage === boxes.length;
+    all.indeterminate = onPage > 0 && onPage < boxes.length;
     document.getElementById('joinContestBtn').disabled = n === 0;
     const createBtn = document.getElementById('createBasketsBtn'); // PHP PARITY
     if (createBtn) createBtn.disabled = n === 0;
 }
 syncBoxes();
+// Back/Forward: the browser may restore an old copy of the page or its checkboxes after this script ran.
+window.addEventListener('pageshow', () => { loadSel(); syncBoxes(); });
+function clearSelection() { selected.clear(); saveSel(); syncBoxes(); }
 
 // PHP PARITY: open the manual basket builder for the selected test users
 function createBasketsForSelected() {

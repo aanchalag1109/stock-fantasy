@@ -15,19 +15,21 @@
     </div>
     <div class="card shadow-sm">
         <div class="card-header fw-bold d-flex justify-content-between align-items-center">
-            <span>All Bot Users (<%= totalCount.toLocaleString('en-IN') %>)</span>
+            <span>All Bot Users (<%= totalCount.toLocaleString('en-IN') %>) <span class="badge bg-primary ms-2"><span id="selectedCount">0</span> selected</span></span>
             <% if (totalPages > 1) { %><small class="text-muted">Page <%= curPage %> of <%= totalPages %></small><% } %>
         </div>
         <div class="card-body p-0">
             <form method="POST" action="/testing/bulk-delete-users" id="bulkForm">
                 <div class="p-3">
-                    <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Delete selected test users?')">Delete Selected</button>
+                    <button type="submit" class="btn btn-danger btn-sm" id="deleteSelectedBtn" disabled>Delete Selected</button>
+                    <button type="button" class="btn btn-link btn-sm" id="clearSelBtn" disabled>Clear selection</button>
+                    <small class="text-muted ms-2"><span id="pageSelectedCount">0</span> selected on this page. Selection is kept across pages.</small>
                 </div>
                 <div class="table-responsive">
                     <table class="table align-middle mb-0">
                         <thead>
                             <tr>
-                                <th><input type="checkbox" id="selectAll"></th>
+                                <th><input type="checkbox" id="selectAll" autocomplete="off"></th>
                                 <th>Name</th><th>Username</th><th>Country</th><th>Mobile</th><th>Email</th>
                                 <th>Deposit Balance</th><th>Winning Balance</th><th>Registered</th><th>Actions</th>
                             </tr>
@@ -35,7 +37,7 @@
                         <tbody>
                             <% users.forEach(user => { %>
                             <tr>
-                                <td><input type="checkbox" class="user-checkbox" name="ids" value="<%= user._id %>"></td>
+                                <td><input type="checkbox" class="user-checkbox" name="ids" value="<%= user._id %>" autocomplete="off"></td>
                                 <td><%= user.name %></td>
                                 <td><code><%= user.username ? '@' + user.username : 'N/A' %></code></td>
                                 <td><span class="badge bg-light text-dark border"><%= user.country_code || 'IN' %></span></td>
@@ -67,7 +69,42 @@
     </div>
 </div>
 <script>
-document.getElementById('selectAll')?.addEventListener('change', function () {
-    document.querySelectorAll('.user-checkbox').forEach(cb => { cb.checked = this.checked; });
-});
+(function () {
+    // Selection is kept across pages and searches (sessionStorage); the total is shown at the top.
+    const KEY = 'botUsersSel';
+    const selected = new Set();
+    const el = (id) => document.getElementById(id);
+    const boxes = Array.from(document.querySelectorAll('.user-checkbox'));
+    const load = () => { selected.clear(); JSON.parse(sessionStorage.getItem(KEY) || '[]').forEach(id => selected.add(id)); };
+    const save = () => sessionStorage.setItem(KEY, JSON.stringify([...selected]));
+    function sync() {
+        boxes.forEach(cb => { cb.checked = selected.has(cb.value); });
+        const onPage = boxes.filter(cb => cb.checked).length;
+        el('selectedCount').textContent = selected.size;
+        el('pageSelectedCount').textContent = onPage;
+        el('deleteSelectedBtn').disabled = el('clearSelBtn').disabled = selected.size === 0;
+        el('selectAll').checked = boxes.length > 0 && onPage === boxes.length;
+        el('selectAll').indeterminate = onPage > 0 && onPage < boxes.length;
+    }
+    const pick = (cb, on) => { if (on) selected.add(cb.value); else selected.delete(cb.value); };
+    boxes.forEach(cb => cb.addEventListener('change', () => { pick(cb, cb.checked); save(); sync(); }));
+    el('selectAll').addEventListener('change', function () { boxes.forEach(cb => pick(cb, this.checked)); save(); sync(); });
+    el('clearSelBtn').addEventListener('click', () => { selected.clear(); save(); sync(); });
+    window.addEventListener('pageshow', () => { load(); sync(); }); // also after Back/Forward
+    load(); sync();
+
+    // Sent as JSON: the form itself only holds this page's rows.
+    el('bulkForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!selected.size || !confirm('Delete ' + selected.size + ' selected test user(s)? This includes the ones selected on other pages.')) return;
+        el('deleteSelectedBtn').disabled = true;
+        try {
+            const res = await fetch('/testing/bulk-delete-users-json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [...selected] }) });
+            const data = await res.json();
+            alert(data.message || (data.success ? 'Deleted' : 'Delete failed'));
+            if (data.success) { selected.clear(); save(); location.reload(); return; }
+        } catch (err) { alert('Failed: ' + err.message); }
+        sync();
+    });
+})();
 </script>
