@@ -15,14 +15,19 @@ function validDay(value) {
 /**
  * @param {object} query        req.query
  * @param {string[]} statuses   allowed status values
- * @returns {{status:string, from:string, to:string, sort:'latest'|'oldest', range:object|null, queryString:string}}
+ * @param {object} [opts]
+ * @param {string[]} [opts.sorts]       allowed sort values
+ * @param {string} [opts.defaultSort]   used when none (or an unknown one) is given; left out of queryString
+ * @param {string[]} [opts.categories]  allowed category values
+ * @returns {{status:string, category:string, from:string, to:string, sort:string, range:object|null, queryString:string}}
  */
-function parseListFilters(query, statuses) {
+function parseListFilters(query, statuses, { sorts = ['latest', 'oldest'], defaultSort = 'latest', categories = [] } = {}) {
   const status = statuses.includes(query.status) ? query.status : '';
   let from = validDay(query.from);
   let to = validDay(query.to);
   if (from && to && from > to) [from, to] = [to, from];
-  const sort = query.sort === 'oldest' ? 'oldest' : 'latest';
+  const sort = sorts.includes(query.sort) ? query.sort : defaultSort;
+  const category = categories.includes(query.category) ? query.category : '';
 
   let range = null;
   if (from || to) {
@@ -34,11 +39,12 @@ function parseListFilters(query, statuses) {
   // Everything except page, for pagination links and status tabs.
   const params = new URLSearchParams();
   if (status) params.set('status', status);
+  if (category) params.set('category', category);
   if (from) params.set('from', from);
   if (to) params.set('to', to);
-  if (sort !== 'latest') params.set('sort', sort);
+  if (sort !== defaultSort) params.set('sort', sort);
 
-  return { status, from, to, sort, range, queryString: params.toString() };
+  return { status, category, from, to, sort, range, queryString: params.toString() };
 }
 
 /** Same filters with a different status (for the status tabs). */

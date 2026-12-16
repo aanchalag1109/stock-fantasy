@@ -1,5 +1,7 @@
 <%# NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — shared Sessions/Contests filter bar.
-    Locals: filters, counts, statusLink, tabs [{ value, label, icon, color }], basePath, dateLabel, sortLabels %>
+    Locals: filters, counts, statusLink, tabs [{ value, label, icon, color }], basePath, dateLabel,
+    sortLabels { value: label }, categories (optional) [{ value, label }] %>
+<% const cats = typeof categories !== 'undefined' && categories ? categories : []; const col = cats.length ? 'col-md' : 'col-md-3'; %>
 <div class="card shadow-sm mb-4 list-filters">
     <div class="card-body">
         <div class="btn-group flex-wrap mb-3" role="group">
@@ -12,22 +14,32 @@
         </div>
         <form method="GET" action="<%= basePath %>" class="row g-2 align-items-end">
             <% if (filters.status) { %><input type="hidden" name="status" value="<%= filters.status %>"><% } %>
-            <div class="col-sm-6 col-md-3">
+            <div class="col-sm-6 <%= col %>">
                 <label class="form-label small text-muted mb-1"><%= dateLabel %> from</label>
                 <input type="date" name="from" value="<%= filters.from %>" class="form-control form-control-sm">
             </div>
-            <div class="col-sm-6 col-md-3">
+            <div class="col-sm-6 <%= col %>">
                 <label class="form-label small text-muted mb-1"><%= dateLabel %> to</label>
                 <input type="date" name="to" value="<%= filters.to %>" class="form-control form-control-sm">
             </div>
-            <div class="col-sm-6 col-md-3">
-                <label class="form-label small text-muted mb-1">Sort</label>
-                <select name="sort" class="form-select form-select-sm">
-                    <option value="latest" <%= filters.sort === 'latest' ? 'selected' : '' %>><%= sortLabels.latest %></option>
-                    <option value="oldest" <%= filters.sort === 'oldest' ? 'selected' : '' %>><%= sortLabels.oldest %></option>
+            <% if (cats.length) { %>
+            <div class="col-sm-6 <%= col %>">
+                <label class="form-label small text-muted mb-1" for="filterCategory">Category</label>
+                <select name="category" id="filterCategory" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All categories</option>
+                    <% cats.forEach(function (c) { %><option value="<%= c.value %>" <%= filters.category === c.value ? 'selected' : '' %>><%= c.label %></option>
+                    <% }) %>
                 </select>
             </div>
-            <div class="col-sm-6 col-md-3 d-flex gap-2">
+            <% } %>
+            <div class="col-sm-6 <%= col %>">
+                <label class="form-label small text-muted mb-1" for="filterSort">Sort</label>
+                <select name="sort" id="filterSort" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <% Object.entries(sortLabels).forEach(function ([value, label]) { %><option value="<%= value %>" <%= filters.sort === value ? 'selected' : '' %>><%= label %></option>
+                    <% }) %>
+                </select>
+            </div>
+            <div class="col-sm-6 <%= col %> d-flex gap-2">
                 <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-funnel me-1"></i>Apply</button>
                 <a href="<%= basePath %>" class="btn btn-sm btn-outline-secondary" title="Clear all filters"><i class="bi bi-x-lg"></i> Reset</a>
             </div>

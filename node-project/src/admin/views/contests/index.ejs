@@ -8,8 +8,8 @@
   const catColors = { mega: 'primary', equal: 'success', practice: 'info', guaranteed: 'danger', h2h: 'dark', winner_takes_all: 'warning', multiplier: 'secondary' }; // NEW IMPLEMENTATION — NODE.JS PROJECT: + new contest types
   const statusColors = { active: 'success', live: 'warning', completed: 'secondary', cancelled: 'danger' };
   const sessionStatusColors = { upcoming: 'info', live: 'warning', completed: 'secondary' };
-  const fromItem = total ? ((page - 1) * 8) + 1 : 0;
-  const toItem = Math.min(page * 8, total);
+  const fromItem = total ? ((page - 1) * pageSize) + 1 : 0;
+  const toItem = Math.min(page * pageSize, total);
 %>
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -95,7 +95,8 @@
 
     <%- include('../partials/list_filters', {
         basePath: '/contests', dateLabel: 'Session date',
-        sortLabels: { latest: 'Newest first', oldest: 'Oldest first' },
+        categories: categoryOptions,
+        sortLabels: { default: 'Default (pinned, then order)', latest: 'Newest created first', oldest: 'Oldest created first', session_latest: 'Latest session first', session_oldest: 'Oldest session first' },
         tabs: [
             { value: '', label: 'All', icon: 'list', color: 'dark' },
             { value: 'live', label: 'Live', icon: 'broadcast', color: 'success' },

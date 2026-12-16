@@ -35,8 +35,22 @@ const sameMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.00
 
 const CONTEST_STATUSES = ['live', 'upcoming', 'completed', 'cancelled'];
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 50;
+const LIST_SORTS = ['default', 'latest', 'oldest', 'session_latest', 'session_oldest'];
 const CATEGORIES = formats.CATEGORIES; // NEW IMPLEMENTATION — NODE.JS PROJECT: + h2h, winner_takes_all, multiplier
+
+// Category filter of the list: every type, plus each multiplier on its own ("multiplier:8").
+const CATEGORY_OPTIONS = CATEGORIES.flatMap((c) => (c === 'multiplier'
+  ? [{ value: c, label: 'Multiplier (all)' }, ...formats.MULTIPLIERS.map((n) => ({ value: `${c}:${n}`, label: `Multiplier ${n}x` }))]
+  : [{ value: c, label: formats.labelFor({ category: c }) }]));
+
+function categoryMatch(value) {
+  if (!value) return {};
+  const [category, multiplier] = value.split(':');
+  if (!multiplier) return { category };
+  // A multiplier contest without a stored value is shown and paid as 2x.
+  return { category, multiplier: multiplier === '2' ? { $in: [2, null] } : Number(multiplier) };
+}
 
 function publicId(doc) {
   return doc && doc.old_id != null ? doc.old_id : (doc ? String(doc._id) : '');
@@ -419,9 +433,12 @@ const index = async (req, res) => {
     // NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — working filters.
     //   Live / Upcoming / Completed: the contest's session is in that state (contest not cancelled)
     //   Cancelled: the contest itself was cancelled
-    //   Date: the session's start date (IST); Latest/Oldest: by the session's start time.
+    //   Date: the session's start date (IST); Category: contest type, or one multiplier.
+    //   Sort: Newest/Oldest by when the contest was created; Latest/Oldest session by the session's start time.
     // Tab counts cover every matching contest, not just the current page.
-    const filters = parseListFilters(req.query, CONTEST_STATUSES);
+    const filters = parseListFilters(req.query, CONTEST_STATUSES, {
+      sorts: LIST_SORTS, defaultSort: 'default', categories: CATEGORY_OPTIONS.map((c) => c.value),
+    });
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const sessionKeys = async (sessionStatus) => {
       const match = {};
@@ -430,19 +447,20 @@ const index = async (req, res) => {
       const sessions = await LeagueSession.find(match).select('_id old_id').lean();
       return sessions.flatMap((s) => (s.old_id != null ? [s._id, s.old_id] : [s._id]));
     };
-    const dateClause = filters.range ? { league_session_id: { $in: await sessionKeys(null) } } : {};
+    const categoryClause = categoryMatch(filters.category);
+    const dateClause = { ...categoryClause, ...(filters.range ? { league_session_id: { $in: await sessionKeys(null) } } : {}) };
     const filterFor = async (value) => {
       if (value === 'cancelled') return { ...dateClause, status: 'cancelled' };
-      if (value) return { status: { $ne: 'cancelled' }, league_session_id: { $in: await sessionKeys(value) } };
+      if (value) return { ...categoryClause, status: { $ne: 'cancelled' }, league_session_id: { $in: await sessionKeys(value) } };
       return dateClause;
     };
     const filter = await filterFor(filters.status);
-    // Latest/Oldest order by the session's start_time (league_session_id holds the session's
-    // _id or its numeric old_id). Pinned contests stay on top only when no sort was chosen.
-    const dir = filters.sort === 'oldest' ? 1 : -1;
-    const sortChosen = req.query.sort === 'latest' || req.query.sort === 'oldest';
-    const order = sortChosen
-      ? { no_session: 1, session_start: dir, created_at: dir, _id: dir }
+    // The session sorts use its start_time (league_session_id holds the session's _id or its
+    // numeric old_id). Pinned contests stay on top only when no sort was chosen.
+    const dir = filters.sort === 'oldest' || filters.sort === 'session_oldest' ? 1 : -1;
+    const byCreated = filters.sort === 'latest' || filters.sort === 'oldest';
+    const order = byCreated ? { created_at: dir, _id: dir }
+      : filters.sort !== 'default' ? { no_session: 1, session_start: dir, created_at: dir, _id: dir }
       : { is_pinned: -1, pin_order: 1, order_unset: 1, order: 1, no_session: 1, session_start: dir, created_at: dir, _id: dir };
     const [total, rows, ...tabCounts] = await Promise.all([
       Contest.countDocuments(filter),
@@ -493,6 +511,8 @@ const index = async (req, res) => {
       total,
       pages: Math.ceil(total / PAGE_SIZE),
       page,
+      pageSize: PAGE_SIZE,
+      categoryOptions: CATEGORY_OPTIONS,
       status: filters.status,
       filters,
       counts,

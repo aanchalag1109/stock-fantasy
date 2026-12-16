@@ -108,6 +108,14 @@ function stub(name) {
     const m = pipeline.find((st) => st.$match);
     const rows = all().filter((d) => matches(d, m ? m.$match : {}));
     const group = (pipeline.find((st) => st.$group) || {}).$group || {};
+    const sort = (pipeline.find((st) => st.$sort) || {}).$sort;
+    if (sort) { // the Contests list: session start joined in, then sort / skip / limit
+      const joined = rows.map((d) => {
+        const s = db.LeagueSession.find((x) => same(x._id, d.league_session_id) || (x.old_id != null && same(x.old_id, d.league_session_id)));
+        return { ...copy(d), _id: d._id, session_start: s && s.start_time, no_session: s && s.start_time ? 0 : 1, order_unset: typeof d.order === 'number' ? 0 : 1, is_pinned: d.is_pinned ? 1 : 0, pin_order: d.pin_order || 0 };
+      });
+      return query(joined).sort(sort).skip((pipeline.find((st) => st.$skip != null) || {}).$skip || 0).limit((pipeline.find((st) => st.$limit) || {}).$limit);
+    }
     if (group._id === '$status') {
       const byStatus = new Map();
       rows.forEach((d) => byStatus.set(d.status, (byStatus.get(d.status) || 0) + 1));
@@ -760,14 +768,14 @@ describe('Sessions & Contests list filters (client feedback)', () => {
     const live = addSession({ status: 'live', start_time: day('2026-10-20') });
     const upcoming = addSession({ status: 'upcoming', start_time: day('2026-10-25') });
     const done = addSession({ status: 'completed', start_time: day('2026-10-10') });
-    for (let i = 0; i < 10; i += 1) addContest(done, { status: 'completed', name: `Done ${i}`, created_at: day('2026-10-09') });
+    for (let i = 0; i < 60; i += 1) addContest(done, { status: 'completed', name: `Done ${i}`, created_at: day('2026-10-09') });
     addContest(live, { status: 'live', name: 'Live A', created_at: day('2026-10-18') });
     addContest(upcoming, { status: 'active', name: 'Up A', created_at: day('2026-10-19') });
     addContest(upcoming, { status: 'cancelled', name: 'Up cancelled', created_at: day('2026-10-21') });
     const admin = await login();
     const all = (await admin.get('/contests')).text;
-    assert.equal(tabCount(all, 'all'), 13);
-    assert.equal(tabCount(all, 'completed'), 10);
+    assert.equal(tabCount(all, 'all'), 63);
+    assert.equal(tabCount(all, 'completed'), 60);
     assert.equal(tabCount(all, 'upcoming'), 1, 'cancelled contests are not counted as upcoming');
     assert.equal(tabCount(all, 'cancelled'), 1);
     const names = (html) => [...html.matchAll(/Contest: ([^<]+)<\/div>/g)].map((m) => m[1]);
@@ -775,7 +783,30 @@ describe('Sessions & Contests list filters (client feedback)', () => {
     assert.deepEqual(names((await admin.get('/contests?status=cancelled')).text), ['Up cancelled']);
     assert.deepEqual(names((await admin.get('/contests?status=upcoming')).text), ['Up A']);
     assert.deepEqual(names((await admin.get('/contests?from=2026-10-20&to=2026-10-31')).text), ['Up cancelled', 'Up A', 'Live A']);
-    assert.match((await admin.get('/contests?status=completed&page=2')).text, /Showing 9 to 10 of 10 contests/);
+    assert.match((await admin.get('/contests?status=completed&page=2')).text, /Showing 51 to 60 of 60 contests/);
+  });
+
+  test('contests: newest created first, category filter, and the next page keeps every filter', async () => {
+    const soon = addSession({ status: 'upcoming', start_time: day('2026-10-20') });
+    const later = addSession({ status: 'upcoming', start_time: day('2026-10-25') });
+    addContest(soon, { status: 'active', name: 'Created last', category: 'multiplier', multiplier: 8, created_at: day('2026-10-12') });
+    addContest(later, { status: 'active', name: 'Created first', category: 'multiplier', multiplier: 4, is_pinned: true, created_at: day('2026-10-10') });
+    addContest(later, { status: 'active', name: 'Created second', category: 'mega', created_at: day('2026-10-11') });
+    const admin = await login();
+    const names = async (qs) => [...(await admin.get(`/contests${qs}`)).text.matchAll(/Contest: ([^<]+)<\/div>/g)].map((m) => m[1]);
+    assert.deepEqual(await names('?sort=latest'), ['Created last', 'Created second', 'Created first']);
+    assert.deepEqual(await names('?sort=oldest'), ['Created first', 'Created second', 'Created last']);
+    assert.deepEqual(await names('?sort=session_latest'), ['Created second', 'Created first', 'Created last']);
+    assert.equal((await names(''))[0], 'Created first', 'pinned on top by default');
+    assert.deepEqual(await names('?category=multiplier&sort=latest'), ['Created last', 'Created first']);
+    assert.deepEqual(await names('?category=multiplier:8'), ['Created last']);
+    assert.deepEqual(await names('?category=mega&status=upcoming'), ['Created second']);
+
+    for (let i = 0; i < 55; i += 1) addContest(soon, { status: 'active', name: `Mega ${i}`, created_at: day('2026-10-13') });
+    const page = (await admin.get('/contests?status=upcoming&category=mega&sort=latest&from=2026-10-01')).text;
+    const next = page.match(/href="\?page=2&([^"]*)"/)[1];
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(next.replace(/&amp;/g, '&'))), { status: 'upcoming', category: 'mega', from: '2026-10-01', sort: 'latest' });
+    assert.equal(tabCount(page, 'upcoming'), 56, 'tab counts follow the category');
   });
 });
 
