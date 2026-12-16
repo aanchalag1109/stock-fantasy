@@ -56,6 +56,7 @@ router.post('/testing/bulk-delete-users', requireAdmin, requirePermission('testi
 router.post('/testing/bulk-delete-users-json', requireAdmin, requirePermission('testing.manage'), testing.bulkDeleteJson);
 router.get('/testing/session/:sessionId/contests', requireAdmin, requirePermission('testing.view'), testing.sessionContests);
 router.get('/testing/contest/:contestId', requireAdmin, requirePermission('testing.view'), testing.contestDetail);
+router.get('/testing/contest/:contestId/bot-ids', requireAdmin, requirePermission('testing.view'), testing.contestBotIds);
 router.post('/testing/bulk-join-contest', requireAdmin, requirePermission('testing.manage'), testing.bulkJoinContest);
 // PHP PARITY: manual Create Basket page and "Select Basket" assignment (PHP TestingController / api.php)
 router.get('/testing/create-basket', requireAdmin, requirePermission('testing.manage'), testing.showCreateBasket);

@@ -930,6 +930,22 @@ const priceFeeds = {
 
 const SavedBasket = require('../../models/saved-basket.model');
 
+
+// Bot picker on the contest page: random (seeded, so paging is stable) order, search, page size.
+const BOT_PAGE_SIZE = 200;
+function seededShuffle(list, seed) {
+  let a = (Number(seed) || 1) >>> 0;
+  const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+function filterBots(users, q) {
+  const text = String(q || '').trim().toLowerCase();
+  if (!text) return users;
+  return users.filter((u) => [u.name, u.username, u.mobile, u.country_code].some((v) => String(v || '').toLowerCase().includes(text)));
+}
+
 const testing = {
   index: async (req, res) => {
     const page = Number(req.query.page || 1);
@@ -972,9 +988,12 @@ const testing = {
     if (!session) { req.flash('error', 'Session not found'); return res.redirect('/testing'); }
     const keys = [session._id];
     if (session.old_id != null) keys.push(session.old_id);
-    const contests = await Contest.find({ league_session_id: { $in: keys } }).sort({ created_at: -1 }).lean();
+    const allContests = await Contest.find({ league_session_id: { $in: keys } }).sort({ created_at: -1 }).lean();
+    const categories = [...new Set(allContests.map(c => c.category).filter(Boolean))];
+    const category = categories.includes(req.query.category) ? req.query.category : '';
+    const contests = category ? allContests.filter(c => c.category === category) : allContests;
     await withCurrentPools(contests); // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): current pool (actual joins once live)
-    render(res, 'testing/session_contests', { title: `Contests - ${session.name}`, session, contests, admin: req.session.admin });
+    render(res, 'testing/session_contests', { title: `Contests - ${session.name}`, session, contests, categories, category, admin: req.session.admin });
   },
   contestDetail: async (req, res) => {
     const contest = await findDoc(Contest, req.params.contestId);
@@ -1028,9 +1047,14 @@ const testing = {
     const alreadyJoinedUserIds = entries.map(e => String(e.user_id));
     const availableUsers = await User.find({ is_test_user: true })
       .select('old_id name username country_code mobile').sort({ name: 1 }).lean();
-    const filteredAvailableUsers = availableUsers.filter(u =>
-      !alreadyJoinedUserIds.includes(String(u._id)) && !alreadyJoinedUserIds.includes(String(u.old_id))
-    );
+    const joinedSet = new Set(alreadyJoinedUserIds);
+    const notJoined = availableUsers.filter(u => !joinedSet.has(String(u._id)) && !joinedSet.has(String(u.old_id)));
+    const seed = parseInt(req.query.seed, 10) || (Math.floor(Math.random() * 2147483646) + 1);
+    const botQ = String(req.query.q || '').trim();
+    const shuffled = seededShuffle(filterBots(notJoined, botQ), seed);
+    const botPages = Math.max(1, Math.ceil(shuffled.length / BOT_PAGE_SIZE));
+    const botPage = Math.min(botPages, Math.max(1, parseInt(req.query.page, 10) || 1));
+    const filteredAvailableUsers = shuffled.slice((botPage - 1) * BOT_PAGE_SIZE, botPage * BOT_PAGE_SIZE);
 
     // Available baskets
     const sessionId = session ? String(session._id) : null;
@@ -1057,9 +1081,26 @@ const testing = {
       session,
       entries: enrichedEntries,
       availableUsers: filteredAvailableUsers,
+      botTotal: notJoined.length,
+      botMatching: shuffled.length,
+      botPage, botPages, botQ, botSeed: seed,
       availableBaskets,
       admin: req.session.admin,
     });
+  },
+  // Ids of the first N available bots in the same random order the page shows (select-by-count across pages).
+  contestBotIds: async (req, res) => {
+    const contest = await findDoc(Contest, req.params.contestId);
+    if (!contest) return res.status(404).json({ success: false, message: 'Contest not found' });
+    const keys = [contest._id];
+    if (contest.old_id != null) keys.push(contest.old_id);
+    const entries = await ContestEntry.find({ contest_id: { $in: keys } }).select('user_id').lean();
+    const joined = new Set(entries.map(e => String(e.user_id)));
+    const users = await User.find({ is_test_user: true }).select('old_id name username country_code mobile').lean();
+    const notJoined = users.filter(u => !joined.has(String(u._id)) && !joined.has(String(u.old_id)));
+    const count = Math.max(0, parseInt(req.query.count, 10) || 0);
+    const ids = seededShuffle(filterBots(notJoined, req.query.q), parseInt(req.query.seed, 10) || 1).slice(0, count).map(u => String(u._id));
+    res.json({ success: true, ids });
   },
   generate: async (req, res) => {
     const { generateBotUsers } = require('../../services/bot-generator.service');

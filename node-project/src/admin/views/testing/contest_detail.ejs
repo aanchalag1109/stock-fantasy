@@ -80,9 +80,9 @@
         <div class="col-md-6">
             <div class="card shadow-sm">
                 <div class="card-header fw-bold bg-warning text-dark d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-people me-2"></i>Available Bot Users (<%= availableUsers.length %>)</span>
+                    <span><i class="bi bi-people me-2"></i>Available Bot Users (<%= botMatching === botTotal ? botTotal : botMatching + ' of ' + botTotal %>)</span>
                     <div class="d-flex gap-1 align-items-center">
-                        <input type="number" id="selectCount" class="form-control form-control-sm" style="width:70px;" placeholder="Count" min="1" max="<%= availableUsers.length %>">
+                        <input type="number" id="selectCount" class="form-control form-control-sm" style="width:70px;" placeholder="Count" min="1" max="<%= botMatching %>">
                         <button class="btn btn-sm btn-primary" onclick="selectByCount()">Select</button>
                         <button class="btn btn-sm btn-success" onclick="joinContestForSelected()" id="joinContestBtn" disabled>
                             <i class="bi bi-box-arrow-in-right me-1"></i>Join Contest
@@ -93,8 +93,18 @@
                         </button>
                     </div>
                 </div>
+                <%
+                    const botBase = (p) => '?page=' + p + '&seed=' + botSeed + (botQ ? '&q=' + encodeURIComponent(botQ) : '');
+                %>
+                <form method="GET" class="d-flex gap-1 p-2 border-bottom">
+                    <input type="hidden" name="seed" value="<%= botSeed %>">
+                    <input type="text" name="q" class="form-control form-control-sm" placeholder="Search name, @username, mobile..." value="<%= botQ %>">
+                    <button type="submit" class="btn btn-sm btn-outline-primary">Search</button>
+                    <a href="?" class="btn btn-sm btn-outline-secondary" title="Reshuffle / reset">Reset</a>
+                </form>
+                <div class="px-2 py-1 small text-muted border-bottom"><span id="selectedCount">0</span> selected (kept across pages)</div>
                 <div class="card-body p-0">
-                    <div class="table-responsive" style="max-height:400px;overflow-y:auto;">
+                    <div class="table-responsive" style="max-height:600px;overflow-y:auto;">
                         <table class="table table-sm align-middle mb-0">
                             <thead>
                                 <tr>
@@ -108,7 +118,7 @@
                                 <% } %>
                                 <% availableUsers.forEach(user => { %>
                                 <tr>
-                                    <td><input type="checkbox" class="user-checkbox" value="<%= user._id %>" onchange="updateJoinBtn()"></td>
+                                    <td><input type="checkbox" class="user-checkbox" value="<%= user._id %>" ></td>
                                     <td><%= user.old_id || user._id %></td>
                                     <td><%= user.name %></td>
                                     <td><code><%= user.username ? '@' + user.username : '—' %></code></td>
@@ -118,6 +128,15 @@
                             </tbody>
                         </table>
                     </div>
+                    <% if (botPages > 1) { %>
+                    <div class="d-flex justify-content-between align-items-center p-2 border-top">
+                        <small class="text-muted">Page <%= botPage %> of <%= botPages %></small>
+                        <div class="d-flex gap-1">
+                            <% if (botPage > 1) { %><a class="btn btn-sm btn-outline-secondary" href="<%= botBase(botPage - 1) %>">Previous</a><% } %>
+                            <% if (botPage < botPages) { %><a class="btn btn-sm btn-outline-primary" href="<%= botBase(botPage + 1) %>">Next</a><% } %>
+                        </div>
+                    </div>
+                    <% } %>
                 </div>
             </div>
         </div>
@@ -159,37 +178,55 @@
 const CONTEST_ID = '<%= contest._id %>';
 const SESSION_ID = '<%= contest.session_id %>';
 
-function toggleSelectAll() {
-    const checked = document.getElementById('selectAll').checked;
-    document.querySelectorAll('.user-checkbox').forEach(cb => cb.checked = checked);
+// Selection is kept across pages (sessionStorage), so Next/Previous and search do not lose it.
+const SEL_KEY = 'botSel_' + CONTEST_ID;
+const selected = new Set(JSON.parse(sessionStorage.getItem(SEL_KEY) || '[]'));
+const BOT_Q = <%- JSON.stringify(botQ) %>;
+const BOT_SEED = <%= botSeed %>;
+function saveSel() { sessionStorage.setItem(SEL_KEY, JSON.stringify([...selected])); }
+function syncBoxes() {
+    document.querySelectorAll('.user-checkbox').forEach(cb => { cb.checked = selected.has(cb.value); });
     updateJoinBtn();
 }
+function onBoxChange(cb) { if (cb.checked) selected.add(cb.value); else selected.delete(cb.value); saveSel(); updateJoinBtn(); }
+document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('user-checkbox')) onBoxChange(e.target); });
 
-function selectByCount() {
+function toggleSelectAll() {
+    const checked = document.getElementById('selectAll').checked;
+    document.querySelectorAll('.user-checkbox').forEach(cb => { if (checked) selected.add(cb.value); else selected.delete(cb.value); });
+    saveSel(); syncBoxes();
+}
+
+async function selectByCount() {
     const count = parseInt(document.getElementById('selectCount').value);
     if (!count || count < 1) { alert('Enter a valid number'); return; }
-    document.querySelectorAll('.user-checkbox').forEach((cb, i) => { cb.checked = i < count; });
-    updateJoinBtn();
+    const res = await fetch('/testing/contest/' + CONTEST_ID + '/bot-ids?count=' + count + '&seed=' + BOT_SEED + (BOT_Q ? '&q=' + encodeURIComponent(BOT_Q) : ''));
+    const data = await res.json();
+    selected.clear();
+    (data.ids || []).forEach(id => selected.add(id));
+    saveSel(); syncBoxes();
 }
 
 function updateJoinBtn() {
-    const checked = document.querySelectorAll('.user-checkbox:checked').length;
-    document.getElementById('joinContestBtn').disabled = checked === 0;
+    const n = selected.size;
+    document.getElementById('selectedCount').textContent = n;
+    document.getElementById('joinContestBtn').disabled = n === 0;
     const createBtn = document.getElementById('createBasketsBtn'); // PHP PARITY
-    if (createBtn) createBtn.disabled = checked === 0;
+    if (createBtn) createBtn.disabled = n === 0;
 }
+syncBoxes();
 
 // PHP PARITY: open the manual basket builder for the selected test users
 function createBasketsForSelected() {
-    const selected = Array.from(document.querySelectorAll('.user-checkbox:checked')).map(cb => cb.value);
-    if (!selected.length) return;
-    window.location.href = '/testing/create-basket?contest=<%= contest._id %>&session=<%= contest.session_id %>&users=' + selected.join(',');
+    const picked = Array.from(selected);
+    if (!picked.length) return;
+    window.location.href = '/testing/create-basket?contest=<%= contest._id %>&session=<%= contest.session_id %>&users=' + picked.join(',');
 }
 
 async function joinContestForSelected() {
-    const selected = Array.from(document.querySelectorAll('.user-checkbox:checked')).map(cb => cb.value);
-    if (!selected.length) return;
-    if (!confirm(`Generate random baskets and join contest for ${selected.length} user(s)?`)) return;
+    const picked = Array.from(selected);
+    if (!picked.length) return;
+    if (!confirm(`Generate random baskets and join contest for ${picked.length} user(s)?`)) return;
 
     const btn = document.getElementById('joinContestBtn');
     btn.disabled = true;
@@ -199,11 +236,12 @@ async function joinContestForSelected() {
         const res = await fetch('/testing/bulk-join-contest', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_ids: selected, contest_id: CONTEST_ID, session_id: SESSION_ID })
+            body: JSON.stringify({ user_ids: picked, contest_id: CONTEST_ID, session_id: SESSION_ID })
         });
         const data = await res.json();
         if (data.success) {
             alert(`Success! ${data.joined} user(s) joined the contest`);
+            sessionStorage.removeItem(SEL_KEY);
             location.reload();
         } else {
             alert('Error: ' + data.message);
