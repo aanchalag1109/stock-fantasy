@@ -22,7 +22,7 @@
                                 <% contests.forEach(contest => { %>
                                 <tr>
                                     <td><%= contest.old_id || contest._id %></td>
-                                    <td><%= contest.category %></td>
+                                    <td><%= contest.type_label %></td>
                                     <td><%= contest.entry_fee %></td>
                                     <td><%= contest.participants || 0 %></td>
                                     <td>

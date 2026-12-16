@@ -35,7 +35,7 @@
                         <% contests.forEach(contest => { %>
                         <tr>
                             <td><%= contest.old_id || contest._id %></td>
-                            <td><%= contest.category %></td>
+                            <td><%= contest.type_label %></td>
                             <td><%= contest.entry_fee %></td>
                             <td><%= contest.participants || 0 %></td>
                             <td><%= contest.created_at ? new Date(contest.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month:'short', day:'2-digit', hour:'2-digit', minute:'2-digit' }) : '—' %></td>

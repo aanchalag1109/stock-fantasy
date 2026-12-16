@@ -946,6 +946,9 @@ function filterBots(users, q) {
   return users.filter((u) => [u.name, u.username, u.mobile, u.country_code].some((v) => String(v || '').toLowerCase().includes(text)));
 }
 
+// "Mega", "Head to Head", "Multiplier 8x": which multiplier it is must be visible in the lists.
+const contestTypeLabel = (c) => (c.category === 'multiplier' ? `Multiplier ${formats.labelFor(c)}` : formats.labelFor(c));
+
 const testing = {
   index: async (req, res) => {
     const page = Number(req.query.page || 1);
@@ -989,9 +992,10 @@ const testing = {
     const keys = [session._id];
     if (session.old_id != null) keys.push(session.old_id);
     const allContests = await Contest.find({ league_session_id: { $in: keys } }).sort({ created_at: -1 }).lean();
-    const categories = [...new Set(allContests.map(c => c.category).filter(Boolean))];
+    allContests.forEach(c => { c.type_label = contestTypeLabel(c); });
+    const categories = [...new Set(allContests.map(c => c.type_label))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     const category = categories.includes(req.query.category) ? req.query.category : '';
-    const contests = category ? allContests.filter(c => c.category === category) : allContests;
+    const contests = category ? allContests.filter(c => c.type_label === category) : allContests;
     await withCurrentPools(contests); // NEW IMPLEMENTATION — NODE.JS PROJECT (client feedback): current pool (actual joins once live)
     render(res, 'testing/session_contests', { title: `Contests - ${session.name}`, session, contests, categories, category, admin: req.session.admin });
   },
@@ -1010,6 +1014,7 @@ const testing = {
 
     contest.session_name = session ? session.name : '';
     contest.session_id = session ? String(session._id) : '';
+    contest.type_label = contestTypeLabel(contest);
 
     const contestKeys = [contest._id];
     if (contest.old_id != null) contestKeys.push(contest.old_id);
@@ -1152,10 +1157,11 @@ const testing = {
     if (session.old_id != null) sessionKeys.push(session.old_id);
     const [contests, baskets] = await Promise.all([
       Contest.find({ league_session_id: { $in: sessionKeys } })
-        .select('old_id category entry_fee participants created_at').sort({ created_at: -1 }).lean(),
+        .select('old_id category multiplier entry_fee participants created_at').sort({ created_at: -1 }).lean(),
       SavedBasket.find({ user_id: user._id, session_id: { $in: sessionKeys } })
         .sort({ created_at: -1 }).lean(),
     ]);
+    contests.forEach(c => { c.type_label = contestTypeLabel(c); });
     render(res, 'testing/user_session_contests', {
       title: `${user.name} - ${session.name}`,
       user, session, contests, baskets, admin: req.session.admin,

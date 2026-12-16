@@ -148,3 +148,25 @@ describe('Testing → Select Basket (PHP /api/assign-basket-to-contest)', () => 
     assert.match(view, /fetch\('\/testing\/assign-basket'/);
   });
 });
+
+describe('Testing → contests of a session', () => {
+  beforeEach(reset);
+
+  test('shows which multiplier a contest is, and filters by it', async () => {
+    const ContestEntry = require('../../src/models/contest-entry.model');
+    const before = [Contest.find, LeagueSession.find, ContestEntry.aggregate];
+    ContestEntry.aggregate = async () => [];
+    LeagueSession.find = () => q([]);
+    const row = (category, fee, multiplier) => ({ _id: new ObjectId(), league_session_id: ids.session, category, multiplier, entry_fee: fee, participants: 10, status: 'upcoming' });
+    Contest.find = () => q([row('multiplier', 111, 8), row('multiplier', 222, 4), row('mega', 333)]);
+    try {
+      const admin = await login();
+      const all = await admin.get(`/testing/session/${ids.session}/contests`);
+      assert.equal(all.status, 200);
+      ['Multiplier 8x', 'Multiplier 4x', 'Mega'].forEach((label) => assert.ok(all.text.includes(`<td>${label}</td>`), label));
+      const only = await admin.get(`/testing/session/${ids.session}/contests`).query({ category: 'Multiplier 8x' });
+      assert.ok(only.text.includes('<td>111</td>'));
+      assert.ok(!only.text.includes('<td>222</td>') && !only.text.includes('<td>333</td>'));
+    } finally { [Contest.find, LeagueSession.find, ContestEntry.aggregate] = before; }
+  });
+});
