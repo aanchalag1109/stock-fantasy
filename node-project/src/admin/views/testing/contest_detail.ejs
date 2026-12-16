@@ -181,7 +181,7 @@ const SESSION_ID = '<%= contest.session_id %>';
 // Selection is kept across pages (sessionStorage), so Next/Previous and search do not lose it.
 const SEL_KEY = 'botSel_' + CONTEST_ID;
 const selected = new Set(JSON.parse(sessionStorage.getItem(SEL_KEY) || '[]'));
-const BOT_Q = <%- JSON.stringify(botQ) %>;
+const BOT_Q = <%- JSON.stringify(botQ).replace(/</g, '\\u003c') %>;
 const BOT_SEED = <%= botSeed %>;
 function saveSel() { sessionStorage.setItem(SEL_KEY, JSON.stringify([...selected])); }
 function syncBoxes() {

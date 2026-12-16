@@ -20,6 +20,7 @@ const ContestEntry = require('../../src/models/contest-entry.model');
 const LeagueSession = require('../../src/models/league-session.model');
 const User = require('../../src/models/user.model');
 const SavedBasket = require('../../src/models/saved-basket.model');
+const Setting = require('../../src/models/setting.model');
 const { getContest } = require('../../src/controllers/mobile-api.controller');
 const { dynamicPrizeRows } = require('../../src/services/contest-automation/contest-scoring');
 
@@ -32,6 +33,7 @@ LeagueSession.findOne = async () => withToObject(db.session);
 ContestEntry.find = () => list(db.entries);
 User.find = () => list([]);
 SavedBasket.find = () => list([]);
+Setting.findOne = () => ({ lean: async () => null }); // default contest settings
 
 // 100-spot mega contest, ₹100 entry, 10% fee; admin rows saved for a full house (₹9,000 pool).
 function reset({ joined = 40, sessionStatus = 'live', ended = true } = {}) {
