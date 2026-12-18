@@ -112,7 +112,7 @@ function stub(name) {
     if (sort) { // the Contests list: session start joined in, then sort / skip / limit
       const joined = rows.map((d) => {
         const s = db.LeagueSession.find((x) => same(x._id, d.league_session_id) || (x.old_id != null && same(x.old_id, d.league_session_id)));
-        return { ...copy(d), _id: d._id, session_start: s && s.start_time, no_session: s && s.start_time ? 0 : 1, order_unset: typeof d.order === 'number' ? 0 : 1, is_pinned: d.is_pinned ? 1 : 0, pin_order: d.pin_order || 0 };
+        return { ...copy(d), _id: d._id, session_start: s && s.start_time, no_session: s && s.start_time ? 0 : 1, order_unset: typeof d.order === 'number' ? 0 : 1, is_pinned: d.is_pinned ? 1 : 0, pin_order: d.pin_order || 0, created_sort: d.created_at || d._id.getTimestamp() };
       });
       return query(joined).sort(sort).skip((pipeline.find((st) => st.$skip != null) || {}).$skip || 0).limit((pipeline.find((st) => st.$limit) || {}).$limit);
     }
@@ -735,6 +735,51 @@ describe('Sessions & Contests list filters (client feedback)', () => {
     const admin = await login();
     assert.deepEqual(sessionRows((await admin.get('/league_sessions')).text), ['Far upcoming', 'Oct 9 cancelled', 'Oct 5 done', 'Oct 1 done']);
     assert.deepEqual(sessionRows((await admin.get('/league_sessions?sort=oldest')).text), ['Oct 1 done', 'Oct 5 done', 'Oct 9 cancelled', 'Far upcoming']);
+  });
+
+  test('sessions: sort by starting time or by created time; market type filter (All / Indian / US)', async () => {
+    addSession({ name: 'IN early start', market: 'indian_stock', status: 'upcoming', start_time: day('2026-10-01'), end_time: day('2026-10-01'), created_at: day('2026-09-20') });
+    addSession({ name: 'US late start', market: 'us_stock', status: 'upcoming', start_time: day('2026-10-09'), end_time: day('2026-10-09'), created_at: day('2026-09-10') });
+    addSession({ name: 'Old IN', status: 'completed', start_time: day('2026-10-05'), end_time: day('2026-10-05'), created_at: day('2026-09-15') }); // no market field
+    addSession({ name: 'Coins', market: 'crypto', market_type: 'crypto', status: 'completed', start_time: day('2026-10-03'), end_time: day('2026-10-03'), created_at: day('2026-09-25') });
+    const admin = await login();
+    const rows = async (qs) => sessionRows((await admin.get(`/league_sessions${qs}`)).text);
+    assert.deepEqual(await rows(''), ['US late start', 'Old IN', 'Coins', 'IN early start']);
+    assert.deepEqual(await rows('?sort=created_latest'), ['Coins', 'IN early start', 'Old IN', 'US late start']);
+    assert.deepEqual(await rows('?sort=created_oldest'), ['US late start', 'Old IN', 'IN early start', 'Coins']);
+    assert.deepEqual(await rows('?market=indian'), ['Old IN', 'IN early start']);
+    assert.deepEqual(await rows('?market=us'), ['US late start']);
+    assert.deepEqual(await rows('?market=indian&sort=created_latest&status=upcoming'), ['IN early start']);
+    const page = (await admin.get('/league_sessions?market=indian&sort=created_oldest')).text;
+    assert.equal(tabCount(page, 'all'), 2, 'tab counts follow the market type');
+    assert.equal(tabCount(page, 'completed'), 1);
+    assert.match(page, /href="\/league_sessions\?market=indian&amp;sort=created_oldest&amp;status=upcoming"/, 'tabs keep market + sort');
+    assert.match(page, /<option value="indian" selected>Indian<\/option>/);
+    assert.match(page, /US Stock|Indian Stock/);
+  });
+
+  test('contests: market type filter follows the session market; create form has Select all, count and market filter', async () => {
+    const india = addSession({ name: 'India S', market: 'indian_stock', status: 'upcoming', start_time: day('2026-10-20') });
+    const us = addSession({ name: 'America S', market: 'us_stock', status: 'upcoming', start_time: day('2026-10-21') });
+    addContest(india, { status: 'active', name: 'IN one', created_at: day('2026-10-10') });
+    addContest(india, { status: 'cancelled', name: 'IN cancelled', created_at: day('2026-10-11') });
+    addContest(us, { status: 'active', name: 'US one', created_at: day('2026-10-12') });
+    const admin = await login();
+    const names = async (qs) => [...(await admin.get(`/contests${qs}`)).text.matchAll(/Contest: ([^<]+)<\/div>/g)].map((m) => m[1]);
+    assert.deepEqual(await names('?market=us&sort=latest'), ['US one']);
+    assert.deepEqual(await names('?market=indian&sort=latest'), ['IN cancelled', 'IN one']);
+    assert.deepEqual(await names('?market=indian&status=upcoming'), ['IN one']);
+    assert.deepEqual(await names('?market=indian&status=cancelled'), ['IN cancelled']);
+    const page = (await admin.get('/contests?market=us')).text;
+    assert.equal(tabCount(page, 'all'), 1);
+    assert.equal(tabCount(page, 'cancelled'), 0);
+
+    const form = (await admin.get('/contests/create')).text;
+    assert.match(form, /id="sessSelectAll"/);
+    assert.match(form, /id="sessSelectedCount"/);
+    assert.match(form, /id="sessMarketFilter"[\s\S]*?<option value="">All<\/option>[\s\S]*?<option value="indian">Indian<\/option>[\s\S]*?<option value="us">US<\/option>/);
+    assert.equal((form.match(/class="form-check sess-row" data-market="indian"/g) || []).length, 1);
+    assert.equal((form.match(/class="form-check sess-row" data-market="us"/g) || []).length, 1);
   });
 
   test('sessions: status + date range (IST days, inclusive) combine; tab counts follow the dates', async () => {

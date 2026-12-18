@@ -1,7 +1,8 @@
 <%# NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — shared Sessions/Contests filter bar.
     Locals: filters, counts, statusLink, tabs [{ value, label, icon, color }], basePath, dateLabel,
-    sortLabels { value: label }, categories (optional) [{ value, label }] %>
-<% const cats = typeof categories !== 'undefined' && categories ? categories : []; const col = cats.length ? 'col-md' : 'col-md-3'; %>
+    sortLabels { value: label }, categories (optional) [{ value, label }],
+    markets (optional) [{ value, label }] — market type filter (All / Indian / US) %>
+<% const cats = typeof categories !== 'undefined' && categories ? categories : []; const mkts = typeof markets !== 'undefined' && markets ? markets : []; const col = cats.length || mkts.length ? 'col-md' : 'col-md-3'; %>
 <div class="card shadow-sm mb-4 list-filters">
     <div class="card-body">
         <div class="btn-group flex-wrap mb-3" role="group">
@@ -28,6 +29,16 @@
                 <select name="category" id="filterCategory" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">All categories</option>
                     <% cats.forEach(function (c) { %><option value="<%= c.value %>" <%= filters.category === c.value ? 'selected' : '' %>><%= c.label %></option>
+                    <% }) %>
+                </select>
+            </div>
+            <% } %>
+            <% if (mkts.length) { %>
+            <div class="col-sm-6 <%= col %>">
+                <label class="form-label small text-muted mb-1" for="filterMarket">Market type</label>
+                <select name="market" id="filterMarket" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All</option>
+                    <% mkts.forEach(function (m) { %><option value="<%= m.value %>" <%= filters.market === m.value ? 'selected' : '' %>><%= m.label %></option>
                     <% }) %>
                 </select>
             </div>

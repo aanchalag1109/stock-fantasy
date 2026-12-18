@@ -13,6 +13,15 @@
     const get = (type) => (parts.find((part) => part.type === type) || {}).value || '';
     return get('month') + ' ' + get('day') + ', ' + get('year') + ' ' + get('hour') + ':' + get('minute');
   }
+  // Market shown as Indian Stock / US Stock / Crypto (older sessions only have stock/crypto).
+  function marketLabel(s) {
+    if (s.market && marketLabels[s.market]) return marketLabels[s.market];
+    return s.market_type === 'crypto' ? 'Crypto' : 'Indian Stock';
+  }
+  function createdAt(s) {
+    if (s.created_at) return s.created_at;
+    try { return s._id.getTimestamp(); } catch (e) { return null; }
+  }
   const statusColors = { live: 'success', upcoming: 'info', completed: 'warning', draft: 'secondary', cancelled: 'danger' };
   const statusIcons = { live: 'broadcast', upcoming: 'clock', completed: 'check-circle', draft: 'file-earmark', cancelled: 'x-octagon' };
 %>
@@ -33,7 +42,11 @@
     </div>
     <%- include('../partials/list_filters', {
         basePath: '/league_sessions', dateLabel: 'Start date',
-        sortLabels: { latest: 'Latest first', oldest: 'Oldest first' },
+        markets: marketOptions,
+        sortLabels: {
+            latest: 'Starting time: latest first', oldest: 'Starting time: oldest first',
+            created_latest: 'Created time: latest first', created_oldest: 'Created time: oldest first',
+        },
         tabs: [
             { value: '', label: 'All', icon: 'list', color: 'dark' },
             { value: 'live', label: 'Live', icon: 'broadcast', color: 'success' },
@@ -79,11 +92,14 @@
                                     <div class="bg-light rounded d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;"><i class="bi bi-image text-muted"></i></div>
                                 <% } %>
                             </td>
-                            <td><div class="fw-semibold text-dark"><%= s.name %></div></td>
                             <td>
-                                <span class="badge <%= s.market_type === 'stock' ? 'bg-primary' : 'bg-warning' %>">
-                                    <i class="bi bi-<%= s.market_type === 'stock' ? 'graph-up' : 'currency-bitcoin' %> me-1"></i>
-                                    <%= (s.market_type || 'stock').charAt(0).toUpperCase() + (s.market_type || 'stock').slice(1) %>
+                                <div class="fw-semibold text-dark"><%= s.name %></div>
+                                <% if (createdAt(s)) { %><div class="small text-muted"><i class="bi bi-plus-circle me-1"></i>Created <%= sched(createdAt(s)) %></div><% } %>
+                            </td>
+                            <td>
+                                <span class="badge <%= s.market_type === 'crypto' ? 'bg-warning' : (s.market === 'us_stock' ? 'bg-info' : 'bg-primary') %>">
+                                    <i class="bi bi-<%= s.market_type === 'crypto' ? 'currency-bitcoin' : 'graph-up' %> me-1"></i>
+                                    <%= marketLabel(s) %>
                                 </span>
                             </td>
                             <td><span class="badge bg-light text-dark"><%= s.max_stocks || 0 %></span></td>

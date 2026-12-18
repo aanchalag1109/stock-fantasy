@@ -8,7 +8,7 @@ const { render } = require('../helpers/render');
 // PHP PARITY: session cancel / refetch prices (services/session-management.service.js)
 const sessionService = require('../../services/session-management.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — list filters + refund-safe delete
-const { parseListFilters, withStatus } = require('../helpers/list-filters');
+const { parseListFilters, withStatus, MARKET_OPTIONS, sessionMarketMatch } = require('../helpers/list-filters');
 const { refundBeforeDelete, isOpen } = require('../../services/contest-cancellation.service');
 const SavedBasket = require('../../models/saved-basket.model');
 const ContestEntry = require('../../models/contest-entry.model');
@@ -20,6 +20,8 @@ const { imageChange } = require('../helpers/session-image-upload'); // NEW IMPLE
 const { withCurrentPools } = require('../../services/contest-automation/contest-scoring'); // NEW IMPLEMENTATION — NODE.JS PROJECT
 
 const LIST_STATUSES = ['live', 'upcoming', 'completed', 'draft', 'cancelled'];
+// Sort: by starting time (latest/oldest) or by when the session was created.
+const LIST_SORTS = ['latest', 'oldest', 'created_latest', 'created_oldest'];
 
 const PAGE_SIZE = 8;
 const SESSION_STATUSES = ['upcoming', 'live', 'completed', 'draft'];
@@ -110,14 +112,24 @@ const index = async (req, res) => {
     await updateSessionStatuses();
     // NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — status, date (start date, IST) and
     // Latest/Oldest filters; tab counts cover all matching sessions, not just the current page.
-    const filters = parseListFilters(req.query, LIST_STATUSES);
+    const filters = parseListFilters(req.query, LIST_STATUSES, { sorts: LIST_SORTS });
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const base = filters.range ? { start_time: filters.range } : {};
+    const base = { ...sessionMarketMatch(filters.market), ...(filters.range ? { start_time: filters.range } : {}) };
     const filter = filters.status ? { ...base, status: filters.status } : base;
-    const dir = filters.sort === 'oldest' ? 1 : -1;
+    const dir = filters.sort === 'oldest' || filters.sort === 'created_oldest' ? 1 : -1;
+    // Sessions without a created_at (old imported data) fall back to the time inside their _id.
+    const byCreated = filters.sort === 'created_latest' || filters.sort === 'created_oldest';
     const skip = (page - 1) * PAGE_SIZE;
     const [sessions, total, statusCounts] = await Promise.all([
-      LeagueSession.find(filter).sort({ start_time: dir, _id: dir }).skip(skip).limit(PAGE_SIZE).lean(),
+      byCreated
+        ? LeagueSession.aggregate([
+          { $match: filter },
+          { $addFields: { created_sort: { $ifNull: ['$created_at', { $toDate: '$_id' }] } } },
+          { $sort: { created_sort: dir, _id: dir } },
+          { $skip: skip },
+          { $limit: PAGE_SIZE },
+        ])
+        : LeagueSession.find(filter).sort({ start_time: dir, _id: dir }).skip(skip).limit(PAGE_SIZE).lean(),
       LeagueSession.countDocuments(filter),
       LeagueSession.aggregate([{ $match: base }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
     ]);
@@ -134,6 +146,8 @@ const index = async (req, res) => {
       status: filters.status,
       filters,
       counts,
+      marketOptions: MARKET_OPTIONS,
+      marketLabels: Object.fromEntries(Object.entries(markets.ALL_MARKETS).map(([key, m]) => [key, m.label])),
       statusLink: (value) => withStatus(filters, value),
       admin: req.session.admin,
     });
