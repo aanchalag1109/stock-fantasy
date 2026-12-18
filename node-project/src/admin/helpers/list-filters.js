@@ -2,8 +2,34 @@
 
 /**
  * NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — shared filters for the Sessions and
- * Contests lists: status, date range (IST calendar days) and Latest/Oldest sort.
+ * Contests lists: status, date range (IST calendar days), market type and sort.
  */
+
+// Market type filter (All / Indian / US). `market` on a session is indian_stock | us_stock | crypto;
+// sessions saved before that field existed count as Indian unless they are crypto.
+const MARKET_OPTIONS = [
+  { value: 'indian', label: 'Indian' },
+  { value: 'us', label: 'US' },
+];
+const MARKET_VALUES = MARKET_OPTIONS.map((m) => m.value);
+
+/** Mongo match on league sessions for a market filter value ('' = all). */
+function sessionMarketMatch(market) {
+  if (market === 'us') return { market: 'us_stock' };
+  if (market === 'indian') {
+    return { $or: [{ market: 'indian_stock' }, { market: { $in: [null, ''] }, market_type: { $ne: 'crypto' } }] };
+  }
+  return {};
+}
+
+/** 'indian' | 'us' | '' for a session document (same rule as sessionMarketMatch). */
+function marketKeyOf(session) {
+  if (!session) return '';
+  if (session.market === 'us_stock') return 'us';
+  if (session.market === 'indian_stock') return 'indian';
+  if (!session.market && session.market_type !== 'crypto') return 'indian';
+  return '';
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,7 +45,7 @@ function validDay(value) {
  * @param {string[]} [opts.sorts]       allowed sort values
  * @param {string} [opts.defaultSort]   used when none (or an unknown one) is given; left out of queryString
  * @param {string[]} [opts.categories]  allowed category values
- * @returns {{status:string, category:string, from:string, to:string, sort:string, range:object|null, queryString:string}}
+ * @returns {{status:string, category:string, market:string, from:string, to:string, sort:string, range:object|null, queryString:string}}
  */
 function parseListFilters(query, statuses, { sorts = ['latest', 'oldest'], defaultSort = 'latest', categories = [] } = {}) {
   const status = statuses.includes(query.status) ? query.status : '';
@@ -28,6 +54,7 @@ function parseListFilters(query, statuses, { sorts = ['latest', 'oldest'], defau
   if (from && to && from > to) [from, to] = [to, from];
   const sort = sorts.includes(query.sort) ? query.sort : defaultSort;
   const category = categories.includes(query.category) ? query.category : '';
+  const market = MARKET_VALUES.includes(query.market) ? query.market : '';
 
   let range = null;
   if (from || to) {
@@ -40,11 +67,12 @@ function parseListFilters(query, statuses, { sorts = ['latest', 'oldest'], defau
   const params = new URLSearchParams();
   if (status) params.set('status', status);
   if (category) params.set('category', category);
+  if (market) params.set('market', market);
   if (from) params.set('from', from);
   if (to) params.set('to', to);
   if (sort !== defaultSort) params.set('sort', sort);
 
-  return { status, category, from, to, sort, range, queryString: params.toString() };
+  return { status, category, market, from, to, sort, range, queryString: params.toString() };
 }
 
 /** Same filters with a different status (for the status tabs). */
@@ -55,4 +83,4 @@ function withStatus(filters, status) {
   return qs ? `?${qs}` : '?';
 }
 
-module.exports = { parseListFilters, withStatus };
+module.exports = { parseListFilters, withStatus, MARKET_OPTIONS, sessionMarketMatch, marketKeyOf };

@@ -10,7 +10,8 @@ const { render } = require('../helpers/render');
 // PHP PARITY: contest cancel + refund (also sends refund notifications) — shared with session cancel
 const { cancelContest: cancelContestService, refundBeforeDelete } = require('../../services/contest-cancellation.service');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: client feedback — list filters
-const { parseListFilters, withStatus } = require('../helpers/list-filters');
+const { parseListFilters, withStatus, MARKET_OPTIONS, sessionMarketMatch, marketKeyOf } = require('../helpers/list-filters');
+const markets = require('../../services/markets');
 // NEW IMPLEMENTATION — NODE.JS PROJECT: Fantasy contest formats (H2H, Winner Takes All, 2x–10x)
 const formats = require('../../services/contest-formats');
 const { advertisedPerWinner } = require('../../services/contest-automation/contest-scoring');
@@ -154,6 +155,8 @@ function formSessions(rows) {
     _id: String(session._id),
     old_id: session.old_id,
     display_name: sessionOption(session),
+    market_key: marketKeyOf(session), // 'indian' | 'us' | '' — create form's market type filter
+    market_label: markets.labelOf(markets.marketOfSession(session)),
   }));
 }
 
@@ -375,7 +378,7 @@ function contestPayload(body, fields, pools, session = null) {
 // NEW IMPLEMENTATION — NODE.JS PROJECT: data the create/edit forms need for the contest types
 async function formViewData() {
   const settings = await contestSettings.getSettings();
-  return { platformFees: settings.platform_fee, multipliers: formats.MULTIPLIERS };
+  return { platformFees: settings.platform_fee, multipliers: formats.MULTIPLIERS, marketOptions: MARKET_OPTIONS };
 }
 
 const contestKeys = (contest) => [contest._id, contest.old_id].filter((k) => k != null);
@@ -434,6 +437,7 @@ const index = async (req, res) => {
     //   Live / Upcoming / Completed: the contest's session is in that state (contest not cancelled)
     //   Cancelled: the contest itself was cancelled
     //   Date: the session's start date (IST); Category: contest type, or one multiplier.
+    //   Market type: the session's market (All / Indian / US).
     //   Sort: Newest/Oldest by when the contest was created; Latest/Oldest session by the session's start time.
     // Tab counts cover every matching contest, not just the current page.
     const filters = parseListFilters(req.query, CONTEST_STATUSES, {
@@ -441,14 +445,14 @@ const index = async (req, res) => {
     });
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const sessionKeys = async (sessionStatus) => {
-      const match = {};
+      const match = { ...sessionMarketMatch(filters.market) };
       if (sessionStatus) match.status = sessionStatus;
       if (filters.range) match.start_time = filters.range;
       const sessions = await LeagueSession.find(match).select('_id old_id').lean();
       return sessions.flatMap((s) => (s.old_id != null ? [s._id, s.old_id] : [s._id]));
     };
     const categoryClause = categoryMatch(filters.category);
-    const dateClause = { ...categoryClause, ...(filters.range ? { league_session_id: { $in: await sessionKeys(null) } } : {}) };
+    const dateClause = { ...categoryClause, ...(filters.range || filters.market ? { league_session_id: { $in: await sessionKeys(null) } } : {}) };
     const filterFor = async (value) => {
       if (value === 'cancelled') return { ...dateClause, status: 'cancelled' };
       if (value) return { ...categoryClause, status: { $ne: 'cancelled' }, league_session_id: { $in: await sessionKeys(value) } };
@@ -513,6 +517,7 @@ const index = async (req, res) => {
       page,
       pageSize: PAGE_SIZE,
       categoryOptions: CATEGORY_OPTIONS,
+      marketOptions: MARKET_OPTIONS,
       status: filters.status,
       filters,
       counts,

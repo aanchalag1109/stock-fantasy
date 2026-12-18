@@ -96,6 +96,7 @@
     <%- include('../partials/list_filters', {
         basePath: '/contests', dateLabel: 'Session date',
         categories: categoryOptions,
+        markets: marketOptions,
         sortLabels: { default: 'Default (pinned, then order)', latest: 'Newest created first', oldest: 'Oldest created first', session_latest: 'Latest session first', session_oldest: 'Oldest session first' },
         tabs: [
             { value: '', label: 'All', icon: 'list', color: 'dark' },
