@@ -5,7 +5,7 @@
             <div class="text-center">
                 <span class="hero-badge mb-4"><i class="fas fa-bolt text-primary-custom"></i> Skill-based fantasy trading contests</span>
                 <h1 class="hero-title mb-4">Predict Markets.<br>Join Contests, <span class="text-primary-custom">Win Rewards</span></h1>
-                <p class="hero-sub text-muted mx-auto mb-4">Join with entry fees, predict market moves and climb the leaderboard. No capital at risk &mdash; just skill, strategy and rewards on ProbTrade.</p>
+                <p class="hero-sub text-muted mx-auto mb-4">Predict market moves, build virtual stock baskets, and climb the leaderboard &mdash; just skill, strategy, and rewards on ProbTrade.</p>
                 <div class="d-flex flex-wrap justify-content-center gap-3">
                     <a href="https://probtrade.com/admin/public/prob.apk" class="btn btn-primary-custom btn-lg"><i class="fab fa-android me-2"></i>Download for Android</a>
                     <a href="how-it-works" class="btn btn-ghost btn-lg">How it works <i class="fas fa-arrow-right ms-1"></i></a>
@@ -23,7 +23,7 @@
                                 </div>
                                 <div class="d-flex align-items-end justify-content-between mt-3">
                                     <div class="am-title">Stock<br>Session</div>
-                                    <div class="text-end"><small>Prize Pool</small><div class="am-pool">10,00,000</div></div>
+                                    <div class="text-end"><small>Rewards</small><div class="am-pool">Exciting Rewards</div></div>
                                 </div>
                             </div>
                             <div class="am-body">
@@ -38,20 +38,20 @@
                         <div class="am-panel am-pad">
                             <div class="d-flex justify-content-between align-items-center mb-2"><strong class="small">Contests</strong><small class="text-muted">Indian Market</small></div>
                             <div class="am-contest">
-                                <div class="d-flex justify-content-between"><b>Mega Contest</b><span class="am-chip">Guaranteed</span></div>
-                                <div class="d-flex justify-content-between am-meta"><span>Prize Pool <b>10,00,000</b></span><span>Entry <b>49</b></span></div>
+                                <div class="d-flex justify-content-between"><b>Mega Contest</b><span class="am-chip">Featured</span></div>
+                                <div class="d-flex justify-content-between am-meta"><span>Rewards <b>Top Ranks</b></span><span>Format <b>Basket</b></span></div>
                                 <div class="progress my-2"><div class="progress-bar bg-primary" style="width: 58%"></div></div>
                                 <div class="d-flex justify-content-between align-items-center"><small class="text-muted">4,180 spots left</small><span class="am-join">Join</span></div>
                             </div>
                             <div class="am-contest">
                                 <div class="d-flex justify-content-between"><b>Head to Head</b><span class="am-chip">H2H</span></div>
-                                <div class="d-flex justify-content-between am-meta"><span>Prize Pool <b>90</b></span><span>Entry <b>50</b></span></div>
+                                <div class="d-flex justify-content-between am-meta"><span>Rewards <b>Top Rank</b></span><span>Format <b>1v1</b></span></div>
                                 <div class="progress my-2"><div class="progress-bar bg-primary" style="width: 50%"></div></div>
                                 <div class="d-flex justify-content-between align-items-center"><small class="text-muted">1 spot left</small><span class="am-join">Join</span></div>
                             </div>
                             <div class="am-contest mb-0">
                                 <div class="d-flex justify-content-between"><b>3x Multiplier</b><span class="am-chip">3x</span></div>
-                                <div class="d-flex justify-content-between am-meta"><span>Win <b>3x entry</b></span><span>Entry <b>25</b></span></div>
+                                <div class="d-flex justify-content-between am-meta"><span>Rewards <b>3x Boost</b></span><span>Format <b>Skill</b></span></div>
                                 <div class="progress my-2"><div class="progress-bar bg-primary" style="width: 72%"></div></div>
                                 <div class="d-flex justify-content-between align-items-center"><small class="text-muted">28 spots left</small><span class="am-join">Join</span></div>
                             </div>
@@ -60,12 +60,12 @@
                     <div class="col-md-6 col-lg-4">
                         <div class="am-panel am-pad">
                             <strong class="small d-block mb-2">Contest Leaderboard</strong>
-                            <div class="am-lb-h"><span>Rank</span><span class="ms-auto">Points</span><span class="am-prize">Prize</span></div>
-                            <div class="am-lb top"><span class="am-rk"><i class="fas fa-trophy" style="color:#F5B301"></i></span><div class="av">TP</div><span class="flex-grow-1 text-truncate">TraderPro99</span><span>845.5</span><b class="am-prize">10,00,000</b></div>
-                            <div class="am-lb"><span class="am-rk"><i class="fas fa-trophy" style="color:#A3ADBA"></i></span><div class="av">SG</div><span class="flex-grow-1 text-truncate">StockGuru</span><span>810.0</span><b class="am-prize">2,50,000</b></div>
-                            <div class="am-lb"><span class="am-rk"><i class="fas fa-trophy" style="color:#CD7F32"></i></span><div class="av">CK</div><span class="flex-grow-1 text-truncate">CryptoKing</span><span>808.5</span><b class="am-prize">1,00,000</b></div>
-                            <div class="am-lb"><span class="am-rk">4</span><div class="av">AB</div><span class="flex-grow-1 text-truncate">AlphaBet</span><span>801.0</span><b class="am-prize">50,000</b></div>
-                            <div class="am-lb"><span class="am-rk">5</span><div class="av">MQ</div><span class="flex-grow-1 text-truncate">MarketQueen</span><span>795.0</span><b class="am-prize">25,000</b></div>
+                            <div class="am-lb-h"><span>Rank</span><span class="ms-auto">Points</span><span class="am-prize">Reward</span></div>
+                            <div class="am-lb top"><span class="am-rk"><i class="fas fa-trophy" style="color:#F5B301"></i></span><div class="av">TP</div><span class="flex-grow-1 text-truncate">TraderPro99</span><span>845.5</span><b class="am-prize">Gold</b></div>
+                            <div class="am-lb"><span class="am-rk"><i class="fas fa-trophy" style="color:#A3ADBA"></i></span><div class="av">SG</div><span class="flex-grow-1 text-truncate">StockGuru</span><span>810.0</span><b class="am-prize">Silver</b></div>
+                            <div class="am-lb"><span class="am-rk"><i class="fas fa-trophy" style="color:#CD7F32"></i></span><div class="av">CK</div><span class="flex-grow-1 text-truncate">CryptoKing</span><span>808.5</span><b class="am-prize">Bronze</b></div>
+                            <div class="am-lb"><span class="am-rk">4</span><div class="av">AB</div><span class="flex-grow-1 text-truncate">AlphaBet</span><span>801.0</span><b class="am-prize">Bonus</b></div>
+                            <div class="am-lb"><span class="am-rk">5</span><div class="av">MQ</div><span class="flex-grow-1 text-truncate">MarketQueen</span><span>795.0</span><b class="am-prize">Bonus</b></div>
                             <div class="am-you mt-2"><span class="am-rk">#128</span><span class="flex-grow-1 ms-2">You</span><span>742.0</span><b class="am-prize up">&#9650; 42</b></div>
                         </div>
                     </div>
@@ -79,7 +79,8 @@
             <div class="text-center mb-5">
                 <span class="section-label">About the platform</span>
                 <h2 class="fw-bold">What is <span class="text-primary-custom">ProbTrade?</span></h2>
-                <p class="text-muted col-lg-8 mx-auto" style="line-height: 1.8; font-weight: 500;">ProbTrade is a skill-based trading contest platform where you can practice, compete, and earn from the markets. No Capital, No Risk — just skills, strategy, and rewards. Build confidence, enjoy contests, and grow smarter as a trader!</p>
+                <p class="text-muted col-lg-8 mx-auto mb-3" style="line-height: 1.8; font-weight: 500;">ProbTrade is a fantasy stock-market simulation platform where users build virtual stock baskets, predict market movements and compete based on their prediction performance.</p>
+                <p class="text-muted col-lg-8 mx-auto" style="line-height: 1.8; font-weight: 500;">Select stocks, choose UP or DOWN directions and track how market movements affect your points. Explore different market sessions, competition formats and leaderboards &mdash; all through a virtual basket experience.</p>
             </div>
 
             <div class="row align-items-start text-center">
@@ -87,7 +88,7 @@
                     <div class="custom-card">
                         <div class="step-icon"><i class="fas fa-basket-shopping"></i></div>
                         <h5 class="fw-bold">Create Basket</h5>
-                        <p class="small text-muted">Pick your favorite stocks & crypto in minutes — without risking real money.</p>
+                        <p class="small text-muted">Pick your favorite stocks & crypto in minutes using virtual stock baskets.</p>
                     </div>
                 </div>
                 <div class="col-lg-1 d-none d-lg-block">
@@ -135,12 +136,8 @@
                             <span class="badge bg-success bg-opacity-10 text-success">TRADING</span>
                         </div>
                         <div class="text-center bg-light rounded py-3 mb-3">
-                            <span class="d-block small text-muted">TOTAL PRIZE POOL</span>
-                            <span class="prize-text">10,00,000</span>
-                        </div>
-                        <div class="d-flex justify-content-between small text-muted mb-2">
-                            <span>Entry Fee:</span>
-                            <span class="fw-bold text-dark">49</span>
+                            <span class="d-block small text-muted">CONTEST REWARDS</span>
+                            <span class="prize-text">Exciting Rewards</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Total Spots:</span>
@@ -164,12 +161,8 @@
                             <span class="badge bg-success bg-opacity-10 text-success">TRADING</span>
                         </div>
                         <div class="text-center bg-light rounded py-3 mb-3">
-                            <span class="d-block small text-muted">TOTAL PRIZE POOL</span>
-                            <span class="prize-text">5,00,000</span>
-                        </div>
-                        <div class="d-flex justify-content-between small text-muted mb-2">
-                            <span>Entry Fee:</span>
-                            <span class="fw-bold text-dark">25</span>
+                            <span class="d-block small text-muted">CONTEST REWARDS</span>
+                            <span class="prize-text">Exciting Rewards</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Total Spots:</span>
@@ -193,12 +186,8 @@
                             <span class="badge bg-success bg-opacity-10 text-success">TRADING</span>
                         </div>
                         <div class="text-center bg-light rounded py-3 mb-3">
-                            <span class="d-block small text-muted">TOTAL PRIZE POOL</span>
-                            <span class="prize-text">2,50,000</span>
-                        </div>
-                        <div class="d-flex justify-content-between small text-muted mb-2">
-                            <span>Entry Fee:</span>
-                            <span class="fw-bold text-dark">19</span>
+                            <span class="d-block small text-muted">CONTEST REWARDS</span>
+                            <span class="prize-text">Exciting Rewards</span>
                         </div>
                         <div class="d-flex justify-content-between small text-muted mb-2">
                             <span>Total Spots:</span>
@@ -222,7 +211,7 @@
         <div class="container">
             <div class="text-center mb-5">
                 <h2 class="fw-bold text-primary-custom">Reviews</h2>
-                <p class="text-muted">Join thousands of players who are winning real money every day</p>
+                <p class="text-muted">Join thousands of players who are competing and earning rewards every day</p>
             </div>
 
             <div id="reviewCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="3000">
@@ -268,7 +257,7 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <p class="small text-muted">"Good concept overall. Prize distribution is transparent and scoring system makes sense."</p>
+                                    <p class="small text-muted">"Good concept overall. Reward distribution is transparent and scoring system makes sense."</p>
                                 </div>
                             </div>
                         </div>
@@ -332,7 +321,7 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <p class="small text-muted">"Good concept overall. Prize distribution is transparent and scoring system makes sense."</p>
+                                    <p class="small text-muted">"Good concept overall. Reward distribution is transparent and scoring system makes sense."</p>
                                 </div>
                             </div>
                         </div>
@@ -387,19 +376,19 @@
             <div class="row text-center mt-5">
                 <div class="col-6 col-md-3 trust-stat">
                     <h4>100%</h4>
-                    <p>Secure Payments</p>
+                    <p>Virtual Baskets</p>
                 </div>
                 <div class="col-6 col-md-3 trust-stat">
                     <h4>24/7</h4>
                     <p>Customer Support</p>
                 </div>
                 <div class="col-6 col-md-3 trust-stat">
-                    <h4>Instant</h4>
-                    <p>Withdrawals</p>
+                    <h4>Live</h4>
+                    <p>Market Tracking</p>
                 </div>
                 <div class="col-6 col-md-3 trust-stat">
-                    <h4>Legal</h4>
-                    <p>& Compliant</p>
+                    <h4>Skill</h4>
+                    <p>Based Contests</p>
                 </div>
             </div>
         </div>
@@ -408,8 +397,8 @@
     <section class="cta-section">
         <div class="container">
             <div class="cta-box">
-                <h2 class="display-5 fw-bold mb-3">Ready to Start Winning?</h2>
-                <p class="text-muted mb-4 col-lg-6 mx-auto">Start your fantasy trading journey today with ProbTrade. Experience skill-based contests without risking real capital!</p>
+                <h2 class="display-5 fw-bold mb-3">Ready to Test Your Market Skills?</h2>
+                <p class="text-muted mb-4 col-lg-6 mx-auto">Build virtual baskets, make market predictions and track your competition performance with ProbTrade.</p>
                 <a class="btn btn-light btn-lg" href="https://probtrade.com/admin/public/prob.apk">Get Started</a>
             </div>
         </div>

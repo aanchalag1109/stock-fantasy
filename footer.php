@@ -3,7 +3,7 @@
             <div class="row">
                 <div class="col-lg-4 mb-4">
                     <a class="brand-logo mb-3" href="/"><img class="logo-light" src="/img/logo-full.png" alt="ProbTrade" width="160" height="36"><img class="logo-dark" src="/img/logo-full-white.png" alt="ProbTrade" width="160" height="36"></a>
-                    <p class="text-muted small">Master the art of fantasy trading with skill based protocol. No real money risk, test your pure strategy and big rewards.</p>
+                    <p class="text-muted small">Build virtual stock baskets, predict market moves, and compete on the leaderboard with pure skill and strategy.</p>
                     <div class="d-flex gap-3">
                         <a href="https://www.instagram.com/probtrade" target="_blank" rel="noopener noreferrer"><i class="fab fa-instagram fs-5"></i></a>
                         <a href="https://www.tiktok.com/@probtrade" target="_blank" rel="noopener noreferrer"><i class="fab fa-tiktok fs-5"></i></a>
@@ -39,8 +39,8 @@
                     © <?php echo date("Y"); ?> ProbTrade. All rights reserved.
                 </div>
                 <div class="col-md-6 text-center text-md-end mt-2 mt-md-0">
-                    <i class="fas fa-lock me-1"></i> 100% Secure &nbsp;
-                    <i class="fas fa-bolt me-1"></i> Instant Withdrawals
+                    <i class="fas fa-lock me-1"></i> 100% Skill-Based &nbsp;
+                    <i class="fas fa-bolt me-1"></i> Virtual Baskets
                 </div>
             </div>
         </div>
