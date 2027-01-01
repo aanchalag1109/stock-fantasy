@@ -17,7 +17,8 @@ const ContestEntry = require('../../src/models/contest-entry.model');
 const SavedBasket = require('../../src/models/saved-basket.model');
 const User = require('../../src/models/user.model');
 const logger = require('../../src/config/logger');
-const { runBotAutoJoin } = require('../../src/services/contest-automation/bot-auto-join.job');
+const { runBotAutoJoin, buildRandomBasketPayload } = require('../../src/services/contest-automation/bot-auto-join.job');
+const { checkBasket } = require('../../src/services/session-assets.service');
 
 logger.silent = true;
 const { ObjectId } = mongoose.Types;
@@ -178,5 +179,72 @@ describe('bot-auto-join.job (time-paced slow-then-fast)', () => {
 
     const atExact = await runBotAutoJoin(new Date(startTime.getTime() - 9 * 60000));
     assert.ok(atExact.bots_joined >= 1);
+  });
+
+  test('buildRandomBasketPayload enforces min_select, max_select, exact total, and no duplicate stocks', () => {
+    const session = {
+      max_stocks: 7,
+      categories: [
+        { category_id: 'cat1', category_name: 'Catalysts', min_assets: 1, max_assets: 2 },
+        { category_id: 'cat2', category_name: 'Core', min_assets: 2, max_assets: 4 },
+        { category_id: 'cat3', category_name: 'Momentum', min_assets: 1, max_assets: 3 },
+      ],
+      assets: [
+        { asset_symbol: 'CAT_A', category_id: 'cat1', category_name: 'Catalysts' },
+        { asset_symbol: 'CAT_B', category_id: 'cat1', category_name: 'Catalysts' },
+        { asset_symbol: 'CAT_C', category_id: 'cat1', category_name: 'Catalysts' },
+        { asset_symbol: 'CAT_D', category_id: 'cat1', category_name: 'Catalysts' },
+        { asset_symbol: 'CAT_D', category_id: 'cat1', category_name: 'Catalysts' }, // duplicate in pool
+        { asset_symbol: 'CORE_A', category_id: 'cat2', category_name: 'Core' },
+        { asset_symbol: 'CORE_B', category_id: 'cat2', category_name: 'Core' },
+        { asset_symbol: 'CORE_C', category_id: 'cat2', category_name: 'Core' },
+        { asset_symbol: 'CORE_D', category_id: 'cat2', category_name: 'Core' },
+        { asset_symbol: 'CORE_E', category_id: 'cat2', category_name: 'Core' },
+        { asset_symbol: 'MOM_A', category_id: 'cat3', category_name: 'Momentum' },
+        { asset_symbol: 'MOM_B', category_id: 'cat3', category_name: 'Momentum' },
+        { asset_symbol: 'MOM_C', category_id: 'cat3', category_name: 'Momentum' },
+        { asset_symbol: 'MOM_D', category_id: 'cat3', category_name: 'Momentum' },
+      ],
+    };
+
+    for (let i = 0; i < 50; i += 1) {
+      const { assets, multipliers } = buildRandomBasketPayload(session, session.max_stocks);
+      assert.equal(assets.length, 7);
+      assert.equal(multipliers.length, 7);
+      const uniqueSymbols = new Set(assets.map((a) => a.symbol));
+      assert.equal(uniqueSymbols.size, 7);
+      assert.deepEqual(checkBasket(session, assets), []);
+    }
+  });
+
+  test('runBotAutoJoin creates baskets respecting session category limits', async () => {
+    db.sessions[0].max_stocks = 7;
+    db.sessions[0].categories = [
+      { category_id: 'c1', category_name: 'Large Cap', min_assets: 2, max_assets: 3 },
+      { category_id: 'c2', category_name: 'Catalysts', min_assets: 1, max_assets: 2 },
+      { category_id: 'c3', category_name: 'Banking', min_assets: 2, max_assets: 3 },
+    ];
+    db.sessions[0].assets = [
+      { asset_symbol: 'RELIANCE', category_id: 'c1', category_name: 'Large Cap' },
+      { asset_symbol: 'TCS', category_id: 'c1', category_name: 'Large Cap' },
+      { asset_symbol: 'HDFC', category_id: 'c1', category_name: 'Large Cap' },
+      { asset_symbol: 'LT', category_id: 'c1', category_name: 'Large Cap' },
+      { asset_symbol: 'CAT1', category_id: 'c2', category_name: 'Catalysts' },
+      { asset_symbol: 'CAT2', category_id: 'c2', category_name: 'Catalysts' },
+      { asset_symbol: 'CAT3', category_id: 'c2', category_name: 'Catalysts' },
+      { asset_symbol: 'CAT4', category_id: 'c2', category_name: 'Catalysts' },
+      { asset_symbol: 'HDFCBANK', category_id: 'c3', category_name: 'Banking' },
+      { asset_symbol: 'ICICIBANK', category_id: 'c3', category_name: 'Banking' },
+      { asset_symbol: 'SBIN', category_id: 'c3', category_name: 'Banking' },
+      { asset_symbol: 'AXISBANK', category_id: 'c3', category_name: 'Banking' },
+    ];
+
+    const res = await runBotAutoJoin(new Date(startTime.getTime() - 10 * 1000));
+    assert.equal(res.bots_joined, 10);
+    assert.equal(db.baskets.length, 10);
+    db.baskets.forEach((b) => {
+      assert.equal(b.assets.length, 7);
+      assert.deepEqual(checkBasket(db.sessions[0], b.assets), []);
+    });
   });
 });

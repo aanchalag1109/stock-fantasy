@@ -19,6 +19,7 @@ const User = require('../../models/user.model');
 const logger = require('../../config/logger');
 const { keysOf } = require('../../helpers/mobile-compat');
 const formats = require('../contest-formats');
+const { basketLimits } = require('../session-assets.service');
 
 // The job ticks every 30 s (scheduler.js) and stops seeing a session once start_time <= now.
 // The flush window must span several ticks: at 15 s, when start_time sat on a tick
@@ -57,38 +58,111 @@ function targetBotCountAt(botCount, triggerAt, startTime, now) {
   return Math.min(total, Math.round(total * progress));
 }
 
-function buildRandomBasketPayload(sessionAssets, maxStocks) {
-  const byCategory = {};
-  sessionAssets.forEach((a) => {
+function shuffleCopy(items) {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function buildRandomBasketPayload(sessionOrAssets, maxStocks) {
+  const isArray = Array.isArray(sessionOrAssets);
+  const session = isArray ? { assets: sessionOrAssets, categories: [] } : (sessionOrAssets || {});
+  const rawAssets = isArray ? sessionOrAssets : (Array.isArray(session.assets) ? session.assets : []);
+
+  const dedupedAssets = [];
+  const dedupeSeen = new Set();
+  rawAssets.forEach((a) => {
     if (!a || !a.asset_symbol) return;
-    const cat = String(a.category_id || a.category_name || 'default');
-    if (!byCategory[cat]) byCategory[cat] = [];
-    byCategory[cat].push(a);
+    const key = String(a.asset_symbol).trim().toUpperCase();
+    if (!key || dedupeSeen.has(key)) return;
+    dedupeSeen.add(key);
+    dedupedAssets.push(a);
   });
+
+  const targetCount = Math.min(
+    Math.max(0, Number(maxStocks != null ? maxStocks : session.max_stocks) || 5),
+    dedupedAssets.length,
+  );
 
   const selected = [];
   const seen = new Set();
-  Object.values(byCategory).forEach((arr) => {
-    if (selected.length >= maxStocks || !arr.length) return;
-    const pick = arr[Math.floor(Math.random() * arr.length)];
-    if (!seen.has(pick.asset_symbol)) {
-      seen.add(pick.asset_symbol);
-      selected.push({ ...pick, prediction: Math.random() > 0.5 ? 'UP' : 'DOWN' });
-    }
-  });
+  const counts = new Map();
 
-  const pool = sessionAssets.filter((a) => a && a.asset_symbol && !seen.has(a.asset_symbol));
-  while (selected.length < maxStocks && pool.length) {
-    const idx = Math.floor(Math.random() * pool.length);
-    const pick = pool.splice(idx, 1)[0];
-    seen.add(pick.asset_symbol);
-    selected.push({ ...pick, prediction: Math.random() > 0.5 ? 'UP' : 'DOWN' });
+  const addPick = (asset) => {
+    const key = String(asset.asset_symbol).trim().toUpperCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    const catKey = String(asset.category_id != null ? asset.category_id : (asset.category_name || 'default'));
+    counts.set(catKey, (counts.get(catKey) || 0) + 1);
+    selected.push({ ...asset, prediction: Math.random() > 0.5 ? 'UP' : 'DOWN' });
+    return true;
+  };
+
+  const limits = basketLimits(session);
+  if (limits.length > 0) {
+    const byCategory = new Map();
+    dedupedAssets.forEach((a) => {
+      if (a.category_id == null) return;
+      const catKey = String(a.category_id);
+      if (!byCategory.has(catKey)) byCategory.set(catKey, []);
+      byCategory.get(catKey).push(a);
+    });
+    for (const [catKey, arr] of byCategory.entries()) {
+      byCategory.set(catKey, shuffleCopy(arr));
+    }
+
+    // 1. Satisfy each category's min_select first
+    for (const limit of limits) {
+      const catKey = String(limit.category_id);
+      const pool = byCategory.get(catKey) || [];
+      while ((counts.get(catKey) || 0) < limit.min_select && pool.length && selected.length < targetCount) {
+        addPick(pool.pop());
+      }
+    }
+
+    // 2. Fill remaining slots up to targetCount without exceeding any category's max_select
+    while (selected.length < targetCount) {
+      const eligible = [];
+      for (const limit of limits) {
+        const catKey = String(limit.category_id);
+        const pool = byCategory.get(catKey);
+        if (!pool || !pool.length) continue;
+        const maxAllowed = limit.max_select == null ? Infinity : limit.max_select;
+        if ((counts.get(catKey) || 0) < maxAllowed) {
+          eligible.push(pool);
+        }
+      }
+      if (!eligible.length) break;
+      const chosenPool = eligible[Math.floor(Math.random() * eligible.length)];
+      addPick(chosenPool.pop());
+    }
+  } else {
+    const byCategory = new Map();
+    dedupedAssets.forEach((a) => {
+      const cat = String(a.category_id || a.category_name || 'default');
+      if (!byCategory.has(cat)) byCategory.set(cat, []);
+      byCategory.get(cat).push(a);
+    });
+
+    for (const arr of byCategory.values()) {
+      if (selected.length >= targetCount || !arr.length) continue;
+      addPick(arr[Math.floor(Math.random() * arr.length)]);
+    }
+
+    const pool = shuffleCopy(dedupedAssets.filter((a) => !seen.has(String(a.asset_symbol).trim().toUpperCase())));
+    while (selected.length < targetCount && pool.length) {
+      addPick(pool.pop());
+    }
   }
 
-  const alphaIdx = selected.length > 0 ? Math.floor(Math.random() * selected.length) : -1;
-  const betaIdx = selected.length > 1 ? (alphaIdx + 1) % selected.length : -1;
+  const ordered = shuffleCopy(selected);
+  const alphaIdx = ordered.length > 0 ? Math.floor(Math.random() * ordered.length) : -1;
+  const betaIdx = ordered.length > 1 ? (alphaIdx + 1) % ordered.length : -1;
 
-  const multipliers = selected.map((a, i) => ({
+  const multipliers = ordered.map((a, i) => ({
     index: i,
     asset_name: a.asset_symbol,
     multiplier: i === alphaIdx ? 2 : (i === betaIdx ? 1.5 : 1),
@@ -96,7 +170,7 @@ function buildRandomBasketPayload(sessionAssets, maxStocks) {
     selected: true,
   }));
 
-  const assets = selected.map((a) => ({
+  const assets = ordered.map((a) => ({
     name: a.asset_symbol,
     symbol: a.asset_symbol,
     sector: a.category_name || 'Other',
@@ -158,7 +232,7 @@ async function joinBotsForContest(contest, session, now, triggerAt) {
     const currentCount = botKeys.reduce((sum, k) => sum + (userEntryCounts.get(k) || 0), 0);
     if (currentCount >= maxPerUser) continue;
 
-    const { assets, multipliers } = buildRandomBasketPayload(sessionAssets, maxStocks);
+    const { assets, multipliers } = buildRandomBasketPayload(session, maxStocks);
     if (!assets.length) continue;
 
     const basket = await SavedBasket.create({
